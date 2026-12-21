@@ -34,15 +34,18 @@ Responses are never stored. A browser can wrap a typed method in a query library
 
 ## Development
 
-Use Node from `.node-version` and pnpm from `package.json`. Run one bootstrap command per checkout before the frozen install.
+Use Node from `.node-version` and pnpm from `package.json`. While the preset is unpublished, link a built [lint-config checkout](https://github.com/dvcol/lint-config/commit/04911e558d64c0223c54bb819580d7d36c19f935) into the ignored `.local` directory. CI checks out and builds the same revision. For a live link to a sibling checkout, run these commands once.
 
 ```sh
-bash scripts/bootstrap-lint.sh # build the pinned public preset
-# Or use an existing built checkout with bash scripts/bootstrap-lint.sh ../lint-config
+pnpm --dir ../lint-config install --frozen-lockfile
+pnpm --dir ../lint-config run build
+mkdir -p .local
+ln -s ../../lint-config .local/lint-config
 pnpm install --frozen-lockfile
-pnpm run lint
-pnpm run test:unit
-pnpm run verify:package
 ```
+
+Rebuild the preset after local changes. Keep an existing link in place when reinstalling dependencies.
+
+Run `pnpm run lint`, `pnpm run test:unit` and `pnpm run verify:package` to validate the package.
 
 The packed tests install a generator and two runtime consumers in separate temporary projects, type-check the outputs, run Node natively and bundle the browser entry with Vite. Inspect contract diffs under `test/contracts`. After reviewing a public API change, rebuild and pack, then run `pnpm run snapshot:api` and inspect the declaration diff. Upgrade the generator separately from consumer deployments. See [architecture](ARCHITECTURE.md) and [release instructions](RELEASING.md).

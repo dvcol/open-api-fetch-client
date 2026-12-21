@@ -2,8 +2,9 @@
 
 - Use the pinned Node and pnpm versions. Follow [README.md](README.md) for the temporary lint preset link.
 - Keep generation in the build entry point. The Fetch runtime must remain independent of generator, framework, storage and cache packages.
-- Run the affected lint scripts, unit tests and packed consumer tests after changes. Inspect API diffs before updating snapshots. Run release rehearsals without publishing.
+- Run the affected lint scripts, unit tests and packed consumer tests after changes. Inspect API diffs before updating snapshots. Rehearse the release CLI only in dry-run mode.
 - Use pnpm locally and Turbo for CI dependencies. Pin public GitHub Actions by version tag.
+- Write repository scripts and test logic in TypeScript. Run them directly with the pinned Node version. Use package scripts, hook launchers and workflow steps to invoke tools. Keep branching, parsing, file manipulation and validation out of shell commands.
 
 ## Choosing between conflicting rules
 

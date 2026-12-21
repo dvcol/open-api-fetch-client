@@ -1,172 +1,46 @@
 name: 📦 Release
-run-name: 📦 Release - ${{ github.ref_name }} - ${{ inputs.version }}
+run-name: 📦 Release - ${{ inputs.version }}
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version increment after the first release (always 1.0.0)
+        description: Use first for 1.0.0, then choose the increment
+        required: true
         type: choice
-        options: [patch, minor, major]
-        default: patch
+        options: [first, patch, minor, major]
       skip-npm:
         description: Skip npm publish
         type: boolean
         default: true
-      commit-hash:
-        description: Leave blank on main. The release job supplies the commit for a tagged run.
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
-  prepare:
-    name: 🧪 Validate release candidate
-    if: github.ref == 'refs/heads/main' && inputs.commit-hash == ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - name: ⛙ Checkout branch ${{ github.ref }}
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: 🧱 Install
-        uses: ./.github/actions/install
-
-      - name: 🏷️ Prepare release
-        env:
-          INCREMENT: ${{ inputs.version }}
-        run: |
-          # ================= 🏷️ Release =================
-          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
-          bash scripts/prepare-release.sh "$INCREMENT"
-          pnpm exec oxfmt --write CHANGELOG.md package.json
-
-      - name: 🧪 Verify candidate
-        run: |
-          # ================= 🧪 Verify =================
-          # Freeze the three inputs before validation and reject changes during the checks.
-          candidate="$RUNNER_TEMP/candidate"
-          mkdir "$candidate"
-          cp package.json CHANGELOG.md "$RUNNER_TEMP/notes.md" "$candidate/"
-          pnpm exec turbo run ci:lint ci:test test:package
-          cmp package.json "$candidate/package.json"
-          cmp CHANGELOG.md "$candidate/CHANGELOG.md"
-          cmp "$RUNNER_TEMP/notes.md" "$candidate/notes.md"
-
-      - name: 📦 Save verified candidate
-        id: upload
-        uses: actions/upload-artifact@v7
-        with:
-          name: candidate-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/candidate/package.json
-            ${{ runner.temp }}/candidate/CHANGELOG.md
-            ${{ runner.temp }}/candidate/notes.md
-          if-no-files-found: error
-          retention-days: 2
-
   release:
-    name: 📦 Tag and release commit
-    needs: prepare
-    runs-on: ubuntu-latest
-    environment:
-      name: github
-      url: https://github.com/dvcol/open-api-fetch-client/releases
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
-    outputs:
-      tag-name: ${{ steps.push-tag.outputs.tag_name }}
-      commit-hash: ${{ steps.push-tag.outputs.commit_hash }}
-    steps:
-      - name: ⛙ Checkout verified revision
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
+    uses: dvcol/ci-tools/.github/workflows/release.yml@dvcol/shared-ci
+    with:
+      version: ${{ inputs.version }}
+      lint-config-ref: 04911e558d64c0223c54bb819580d7d36c19f935
 
-      - name: 📦 Download verified candidate
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/candidate
-
-      - name: 🔍 Check candidate
-        run: |
-          # ================= 🔍 Candidate =================
-          # Only the version may differ in the manifest. Never run candidate code here.
-          candidate="$RUNNER_TEMP/candidate"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test -s "$candidate/notes.md"
-          test -s "$candidate/CHANGELOG.md"
-          jq -se 'length == 2 and .[1].name == "@dvcol/open-api-fetch-client" and
-            (.[0] | del(.version)) == (.[1] | del(.version))' package.json "$candidate/package.json" > /dev/null
-          version=$(jq -er '.version | strings' "$candidate/package.json")
-          [[ "$version" =~ ^[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          test "$(head -n 1 "$candidate/CHANGELOG.md")" = "## v$version"
-          cp "$candidate/package.json" "$candidate/CHANGELOG.md" .
-
-      - name: ⛙ Push to remote
-        id: push-tag
-        run: |
-          # ================= ⛙ Remote =================
-          # Recheck main after approval and push the release commit and its tag together.
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          tag_name="v$(jq -er .version package.json)"
-          git add -- package.json CHANGELOG.md
-          git commit -m "chore(release): $tag_name"
-          git tag -a "$tag_name" -m "$tag_name"
-          test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag_name"
-          echo "tag_name=$tag_name" >> "$GITHUB_OUTPUT"
-          echo "commit_hash=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: 📦 Push Release to GitHub
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.push-tag.outputs.tag_name }}
-        run: |
-          # ================= 📦 GitHub =================
-          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/candidate/notes.md"
-
-  dispatch:
-    name: 🏷️ Start tagged run
+  # Start at the tag so npm provenance refers to the versioned commit.
+  publish:
     needs: release
     if: ${{ !inputs.skip-npm }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
     steps:
-      - name: 🏷️ Pin provenance to the release commit
+      - name: ☁️ Dispatch npm publishing
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag-name }}
-          COMMIT: ${{ needs.release.outputs.commit-hash }}
-        run: |
-          # ================= 🏷️ Tagged run =================
-          # A checkout alone would leave the original main SHA in the OIDC claims.
-          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f "commit-hash=$COMMIT" -f skip-npm=false
-
-  publish:
-    name: ☁️ Publish
-    if: github.ref_type == 'tag' && !inputs.skip-npm && inputs.commit-hash == github.sha
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/publish.yml
-    with:
-      tag-name: ${{ github.ref_name }}
-      commit-hash: ${{ inputs.commit-hash }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"

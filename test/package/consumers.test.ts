@@ -1,0 +1,95 @@
+import { copyFile, mkdir, mkdtempDisposable, readFile, readdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { execa as run } from 'execa';
+import { describe, expect, it } from 'vitest';
+
+import manifest from '../../package.json' with { type: 'json' };
+import config from '../../tsconfig.json' with { type: 'json' };
+
+const ARCHIVE = path.resolve('open-api-fetch-client.tgz');
+const TOOLS = {
+  producer: ['orval'],
+  server: ['typescript', '@types/node'],
+  browser: ['typescript', 'vite', '@tanstack/query-core'],
+} as const;
+const TIMEOUT = 120_000;
+
+/** Use a clean install in each project so runtime fixtures cannot inherit the generator. */
+async function install(root: string, profile: keyof typeof TOOLS): Promise<string> {
+  const cwd = path.join(root, profile);
+  await mkdir(cwd);
+  const versions: Record<string, string> = {};
+  for (const name of TOOLS[profile]) versions[name] = manifest.devDependencies[name];
+  const dependencies = { [manifest.name]: `file:${ARCHIVE}`, ...versions };
+  const project = { private: true, type: 'module', packageManager: manifest.packageManager, dependencies };
+  await writeFile(path.join(cwd, 'package.json'), JSON.stringify(project));
+  await writeFile(path.join(cwd, 'pnpm-workspace.yaml'), 'autoInstallPeers: false\nregistry: https://registry.npmjs.org/\n');
+  await run('pnpm', ['install', '--ignore-scripts'], { cwd });
+  return cwd;
+}
+
+/** Generate both clients and exercise contract changes inside the only project that installs Orval. */
+async function generate(root: string): Promise<void> {
+  const cwd = await install(root, 'producer');
+  await copyFile('test/contracts/library.json', path.join(cwd, 'library.json'));
+  await copyFile('test/contracts/records.json', path.join(cwd, 'records.json'));
+  await copyFile('test/fixtures/generate.ts.txt', path.join(cwd, 'generate.ts'));
+  await run(process.execPath, ['generate.ts'], { cwd });
+}
+
+/** Check each consumer using the types and runtime installed from the tarball. */
+async function verify(cwd: string, profile: 'server' | 'browser'): Promise<void> {
+  const types = profile === 'server' ? ['node'] : [];
+  const compilerOptions = { ...config.compilerOptions, types };
+  await writeFile(path.join(cwd, 'tsconfig.json'), JSON.stringify({ compilerOptions, include: ['*.ts'] }));
+  await copyFile(`test/fixtures/${profile}.ts.txt`, path.join(cwd, 'main.ts'));
+  await run('pnpm', ['exec', 'tsc', '--declaration', '--emitDeclarationOnly', '--outDir', 'types'], { cwd });
+  await run(process.execPath, ['main.ts'], { cwd });
+}
+
+/** Check emitted declarations as well as the runtime and generator entry points. */
+async function declarations(cwd: string): Promise<string> {
+  const folders = ['types', 'node_modules/@dvcol/open-api-fetch-client/dist'];
+  const contents = await Promise.all(
+    folders.map(async (directory): Promise<string[]> => {
+      const folder = path.join(cwd, directory);
+      const files = await readdir(folder);
+      const types = files.filter((file) => file.endsWith('.d.ts'));
+      return Promise.all(types.map(async (file): Promise<string> => readFile(path.join(folder, file), 'utf8')));
+    }),
+  );
+  return contents.flat().join('\n');
+}
+
+/** Exercise the real browser toolchain after strict compilation and native execution. */
+async function consumers(root: string): Promise<{ server: string; browser: string }> {
+  const server = await install(root, 'server');
+  const browser = await install(root, 'browser');
+  await generate(root);
+  await verify(server, 'server');
+  await verify(browser, 'browser');
+  await writeFile(path.join(browser, 'index.html'), '<script type="module" src="/main.ts"></script>');
+  await run('pnpm', ['exec', 'vite', 'build'], { cwd: browser });
+  return { server, browser };
+}
+
+describe('packed clients', () => {
+  it(
+    'keeps the generated API stable across routes and independent of generator and UI dependencies',
+    async () => {
+      expect.assertions(6);
+      await using sandbox = await mkdtempDisposable(path.join(tmpdir(), 'fetch-client-'));
+      const { server, browser } = await consumers(sandbox.path);
+      const library = await readFile(path.join(server, 'types/library.d.ts'), 'utf8');
+      expect(await readFile(path.join(server, 'types/moved.d.ts'), 'utf8')).toBe(library);
+      expect(await readFile(path.join(browser, 'types/library.d.ts'), 'utf8')).toBe(library);
+      expect(await declarations(server)).not.toMatch(/orval|\/generate|\/dist\//iu);
+      expect(await declarations(browser)).not.toMatch(/orval|\/generate|\/dist\//iu);
+      await expect(library).toMatchFileSnapshot('../snapshots/library.d.ts.txt');
+      await expect(await readFile(path.join(browser, 'types/records.d.ts'), 'utf8')).toMatchFileSnapshot('../snapshots/records.d.ts.txt');
+    },
+    TIMEOUT,
+  );
+});

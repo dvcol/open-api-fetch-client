@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile, copyFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { generateClient } from '@dvcol/open-api-fetch-client/generate';
+
+for (const project of ['server', 'browser']) {
+  const runtime = createRequire(new URL('../' + project + '/main.ts', import.meta.url));
+  for (const name of ['orval', 'react']) assert.throws(() => runtime.resolve(name), {code:'MODULE_NOT_FOUND'});
+}
 
 const aliases = { listHistory: { resource: 'history', method: 'list' } };
 for (const name of ['library', 'records']) {

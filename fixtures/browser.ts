@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/query-core';
-import { createClient } from './library.ts';
-import { createClient as records } from './records.ts';
+import { createClient } from './generated/library.ts';
+import { createClient as records } from './generated/records.ts';
 
 function check(value: boolean, message: string): void {
   if (!value) throw new Error(message);

@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 .local/
 *.tsbuildinfo
+
+# Rebuild fixture clients from the two contracts during setup.
+fixtures/generated/

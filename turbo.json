@@ -23,17 +23,25 @@
     "lint:type": {},
     "lint:oxlint": {
       "env": ["TSRS_FAST"],
-      "cache": false
+      "cache": false,
+      "dependsOn": ["generate:fixtures"]
     },
     "lint:oxfmt": {
       "cache": false
     },
     "ci:lint": {
-      "dependsOn": ["lint:type", "lint:oxlint", "lint:oxfmt"]
+      "dependsOn": ["lint:type", "lint:oxlint", "lint:oxfmt", "lint:fixtures"]
     },
     "test:unit": {},
     "ci:test": {
       "dependsOn": ["test:unit"]
+    },
+    "generate:fixtures": {
+      "dependsOn": ["build"],
+      "outputs": ["fixtures/generated/**"]
+    },
+    "lint:fixtures": {
+      "dependsOn": ["generate:fixtures"]
     }
   }
 }

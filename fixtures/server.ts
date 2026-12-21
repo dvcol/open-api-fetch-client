@@ -1,9 +1,9 @@
-import type { Entry } from './library.ts';
+import type { Entry } from './generated/library.ts';
 
 import assert from 'node:assert/strict';
 import { HttpError } from '@dvcol/open-api-fetch-client';
-import { createClient } from './library.ts';
-import { createClient as movedClient } from './moved.ts';
+import { createClient } from './generated/library.ts';
+import { createClient as movedClient } from './generated/moved.ts';
 
 const SUCCESS = 200;
 const RATE_LIMITED = 429;

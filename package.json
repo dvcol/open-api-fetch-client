@@ -30,11 +30,12 @@
     "access": "public"
   },
   "scripts": {
-    "prepare": "husky",
+    "prepare": "husky && pnpm run setup:fixtures",
+    "setup:fixtures": "pnpm run build && pnpm run generate:fixtures",
     "build": "tsc -p tsconfig.build.json",
     "pack:tarball": "pnpm pack --out open-api-fetch-client.tgz",
     "format": "oxfmt --write",
-    "lint": "pnpm run lint:type && pnpm run lint:oxlint && pnpm run lint:oxfmt",
+    "lint": "pnpm run setup:fixtures && pnpm run lint:type && pnpm run lint:fixtures && pnpm run lint:oxlint && pnpm run lint:oxfmt",
     "lint:type": "tsc --noEmit",
     "lint:oxlint": "oxlint",
     "lint:oxfmt": "oxfmt --check",
@@ -42,11 +43,12 @@
     "lint:publint": "publint open-api-fetch-client.tgz --strict",
     "test:unit": "vitest run --dir test/unit",
     "test:package": "vitest run --dir test/package",
-    "snapshot:api": "vitest run --dir test/package --update",
     "verify": "pnpm run lint && pnpm run test:unit && pnpm run verify:package",
     "verify:package": "pnpm run build && pnpm run pack:tarball && pnpm run lint:publint && pnpm run test:package",
     "release": "commit-and-tag-version",
-    "release:changelog": "extract-changelog-release"
+    "release:changelog": "extract-changelog-release",
+    "generate:fixtures": "node fixtures/generate.ts",
+    "lint:fixtures": "tsc --noEmit -p fixtures"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",

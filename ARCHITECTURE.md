@@ -2,7 +2,7 @@
 
 ## Generation
 
-The generator calls the pinned Orval Fetch adapter in a temporary directory. It relies on Orval for path encoding, parameters, request bodies and response models. The adapter binds a transport per operation, hides URL helpers and emits a factory grouped by stable resource names. It checks the generated signature and fails on drift. Review the adapter and the emitted declaration snapshots together on upgrades. Only the producer needs Orval. Its optional declaration peers are development tools here.
+The generator calls the pinned Orval Fetch adapter in a temporary directory. It relies on Orval for path encoding, parameters, request bodies and response models. The adapter binds a transport per operation, hides URL helpers and emits a factory grouped by stable resource names. It checks the generated signature and fails on drift. Setup generates temporary fixture clients from the committed test contracts. The fixture compiler checks them against independent consumer expectations. Packed tests compare declarations across route moves and clean consumers. Review the adapter and these expectations together on upgrades. Only the producer needs Orval. Its optional declaration peers are development tools here.
 
 ## Runtime
 

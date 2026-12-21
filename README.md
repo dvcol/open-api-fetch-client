@@ -48,4 +48,8 @@ Rebuild the preset after local changes. Keep an existing link in place when rein
 
 Run `pnpm run lint`, `pnpm run test:unit` and `pnpm run verify:package` to validate the package.
 
-The TypeScript files in `fixtures/` use source imports and declaration snapshots for local checking. The packed tests install a generator and two runtime consumers in separate temporary projects, type-check the outputs, run Node natively and bundle the browser entry with Vite. Inspect contract diffs under `test/contracts`. After reviewing a public API change, rebuild and pack, then run `pnpm run snapshot:api` and inspect the declaration diff. Upgrade the generator separately from consumer deployments. See [architecture](ARCHITECTURE.md) and [release instructions](RELEASING.md).
+Installation builds the generator and writes sample clients to `fixtures/generated/`. If you skipped install scripts, run `pnpm run setup:fixtures`. Commit the inputs in `test/contracts/` and the consumer expectations in [compatibility.ts](fixtures/compatibility.ts). Keep generated fixtures local.
+
+`pnpm run lint:fixtures` checks the generated models, method arguments and response types against those expectations. `pnpm run verify:package` installs the tarball in separate generator, server and browser projects. It checks repeatable generation, compares emitted declarations across a route move, runs the server and bundles the browser with Vite. These checks cover the exercised API. Review changes to other public exports separately.
+
+See [architecture](ARCHITECTURE.md) and [release instructions](RELEASING.md).

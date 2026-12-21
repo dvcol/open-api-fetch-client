@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtempDisposable, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtempDisposable, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -36,14 +36,22 @@ async function install(root: string, profile: keyof typeof TOOLS): Promise<strin
   return cwd;
 }
 
+/** Give each runtime its own fresh output so the two builds can be compared byte for byte. */
+async function generateFor(cwd: string, profile: 'server' | 'browser'): Promise<void> {
+  await run(process.execPath, ['generate.ts'], { cwd });
+  await cp(path.join(cwd, 'fixtures/generated'), path.resolve(cwd, '..', profile, 'generated'), { recursive: true });
+}
+
 /** Generate both clients and exercise contract changes inside the only project that installs Orval. */
 async function generate(root: string): Promise<void> {
   const cwd = await install(root, 'producer');
-  await copyFile('test/contracts/library.json', path.join(cwd, 'library.json'));
-  await copyFile('test/contracts/records.json', path.join(cwd, 'records.json'));
+  await cp('test/contracts', path.join(cwd, 'test/contracts'), { recursive: true });
   await copyFile('fixtures/generate.ts', path.join(cwd, 'generate.ts'));
+  await copyFile('fixtures/verify.ts', path.join(cwd, 'verify.ts'));
   await run('pnpm', ['exec', 'tsc', '--noEmit'], { cwd });
-  await run(process.execPath, ['generate.ts'], { cwd });
+  await generateFor(cwd, 'server');
+  await generateFor(cwd, 'browser');
+  await run(process.execPath, ['verify.ts'], { cwd });
 }
 
 /** Check each consumer using the types and runtime installed from the tarball. */
@@ -55,7 +63,7 @@ async function verify(cwd: string, profile: 'server' | 'browser'): Promise<void>
 
 /** Check emitted declarations as well as the runtime and generator entry points. */
 async function declarations(cwd: string): Promise<string> {
-  const folders = ['types', 'node_modules/@dvcol/open-api-fetch-client/dist'];
+  const folders = ['types/generated', 'node_modules/@dvcol/open-api-fetch-client/dist'];
   const contents = await Promise.all(
     folders.map(async (directory): Promise<string[]> => {
       const folder = path.join(cwd, directory);
@@ -86,13 +94,17 @@ describe('packed clients', () => {
       expect.assertions(6);
       await using sandbox = await mkdtempDisposable(path.join(tmpdir(), 'fetch-client-'));
       const { server, browser } = await consumers(sandbox.path);
-      const library = await readFile(path.join(server, 'types/library.d.ts'), 'utf8');
-      expect(await readFile(path.join(server, 'types/moved.d.ts'), 'utf8')).toBe(library);
-      expect(await readFile(path.join(browser, 'types/library.d.ts'), 'utf8')).toBe(library);
+      const library = await readFile(path.join(server, 'types/generated/library.d.ts'), 'utf8');
+      expect(await readFile(path.join(server, 'types/generated/moved.d.ts'), 'utf8')).toBe(library);
+      expect(await readFile(path.join(browser, 'types/generated/library.d.ts'), 'utf8')).toBe(library);
       expect(await declarations(server)).not.toMatch(/orval|\/generate|\/dist\//iu);
       expect(await declarations(browser)).not.toMatch(/orval|\/generate|\/dist\//iu);
-      await expect(library).toMatchFileSnapshot('../../fixtures/library.d.ts');
-      await expect(await readFile(path.join(browser, 'types/records.d.ts'), 'utf8')).toMatchFileSnapshot('../../fixtures/records.d.ts');
+      expect(await readFile(path.join(server, 'generated/library.ts'), 'utf8')).toBe(
+        await readFile(path.join(browser, 'generated/library.ts'), 'utf8'),
+      );
+      expect(await readFile(path.join(server, 'generated/records.ts'), 'utf8')).toBe(
+        await readFile(path.join(browser, 'generated/records.ts'), 'utf8'),
+      );
     },
     TIMEOUT,
   );

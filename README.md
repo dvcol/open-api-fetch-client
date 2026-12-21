@@ -30,7 +30,7 @@ Use a separate instance per account and origin. For bearer credentials supply `s
 
 Successful requests return `data`, `headers` and `status`. A non-success response throws `HttpError`. Inspect its `response` for status, headers such as `Retry-After` and the error body. Network and cancellation errors propagate. The default decoder expects JSON. Provide `decode` for custom formats. The contract supplies static types. Applications that require runtime validation must validate decoded values.
 
-Responses are never stored. A browser can wrap a typed method in a query library and pass its signal through. Scope cache keys by account, invalidate affected keys after writes and clear them on logout. See the [browser fixture](test/fixtures/browser.ts.txt).
+Responses are never stored. A browser can wrap a typed method in a query library and pass its signal through. Scope cache keys by account, invalidate affected keys after writes and clear them on logout. See the [browser fixture](fixtures/browser.ts).
 
 ## Development
 
@@ -48,4 +48,4 @@ Rebuild the preset after local changes. Keep an existing link in place when rein
 
 Run `pnpm run lint`, `pnpm run test:unit` and `pnpm run verify:package` to validate the package.
 
-The packed tests install a generator and two runtime consumers in separate temporary projects, type-check the outputs, run Node natively and bundle the browser entry with Vite. Inspect contract diffs under `test/contracts`. After reviewing a public API change, rebuild and pack, then run `pnpm run snapshot:api` and inspect the declaration diff. Upgrade the generator separately from consumer deployments. See [architecture](ARCHITECTURE.md) and [release instructions](RELEASING.md).
+The TypeScript files in `fixtures/` use source imports and declaration snapshots for local checking. The packed tests install a generator and two runtime consumers in separate temporary projects, type-check the outputs, run Node natively and bundle the browser entry with Vite. Inspect contract diffs under `test/contracts`. After reviewing a public API change, rebuild and pack, then run `pnpm run snapshot:api` and inspect the declaration diff. Upgrade the generator separately from consumer deployments. See [architecture](ARCHITECTURE.md) and [release instructions](RELEASING.md).

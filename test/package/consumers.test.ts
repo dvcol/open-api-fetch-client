@@ -10,22 +10,28 @@ import config from '../../tsconfig.json' with { type: 'json' };
 
 const ARCHIVE = path.resolve('open-api-fetch-client.tgz');
 const TOOLS = {
-  producer: ['orval'],
+  producer: ['orval', 'typescript', '@types/node'],
   server: ['typescript', '@types/node'],
   browser: ['typescript', 'vite', '@tanstack/query-core'],
 } as const;
 const TIMEOUT = 120_000;
 
+/** Only install the tools each isolated consumer needs, with the same versions as CI. */
+function projectManifest(profile: keyof typeof TOOLS): string {
+  const versions: Record<string, string> = {};
+  for (const name of TOOLS[profile]) versions[name] = manifest.devDependencies[name];
+  const dependencies = { [manifest.name]: `file:${ARCHIVE}`, ...versions };
+  return JSON.stringify({ private: true, type: 'module', packageManager: manifest.packageManager, dependencies });
+}
+
 /** Use a clean install in each project so runtime fixtures cannot inherit the generator. */
 async function install(root: string, profile: keyof typeof TOOLS): Promise<string> {
   const cwd = path.join(root, profile);
   await mkdir(cwd);
-  const versions: Record<string, string> = {};
-  for (const name of TOOLS[profile]) versions[name] = manifest.devDependencies[name];
-  const dependencies = { [manifest.name]: `file:${ARCHIVE}`, ...versions };
-  const project = { private: true, type: 'module', packageManager: manifest.packageManager, dependencies };
-  await writeFile(path.join(cwd, 'package.json'), JSON.stringify(project));
+  await writeFile(path.join(cwd, 'package.json'), projectManifest(profile));
   await writeFile(path.join(cwd, 'pnpm-workspace.yaml'), 'autoInstallPeers: false\nregistry: https://registry.npmjs.org/\n');
+  const compilerOptions = { ...config.compilerOptions, types: profile === 'browser' ? [] : ['node'] };
+  await writeFile(path.join(cwd, 'tsconfig.json'), JSON.stringify({ compilerOptions, include: ['*.ts'] }));
   await run('pnpm', ['install', '--ignore-scripts'], { cwd });
   return cwd;
 }
@@ -35,16 +41,14 @@ async function generate(root: string): Promise<void> {
   const cwd = await install(root, 'producer');
   await copyFile('test/contracts/library.json', path.join(cwd, 'library.json'));
   await copyFile('test/contracts/records.json', path.join(cwd, 'records.json'));
-  await copyFile('test/fixtures/generate.ts.txt', path.join(cwd, 'generate.ts'));
+  await copyFile('fixtures/generate.ts', path.join(cwd, 'generate.ts'));
+  await run('pnpm', ['exec', 'tsc', '--noEmit'], { cwd });
   await run(process.execPath, ['generate.ts'], { cwd });
 }
 
 /** Check each consumer using the types and runtime installed from the tarball. */
 async function verify(cwd: string, profile: 'server' | 'browser'): Promise<void> {
-  const types = profile === 'server' ? ['node'] : [];
-  const compilerOptions = { ...config.compilerOptions, types };
-  await writeFile(path.join(cwd, 'tsconfig.json'), JSON.stringify({ compilerOptions, include: ['*.ts'] }));
-  await copyFile(`test/fixtures/${profile}.ts.txt`, path.join(cwd, 'main.ts'));
+  await copyFile(`fixtures/${profile}.ts`, path.join(cwd, 'main.ts'));
   await run('pnpm', ['exec', 'tsc', '--declaration', '--emitDeclarationOnly', '--outDir', 'types'], { cwd });
   await run(process.execPath, ['main.ts'], { cwd });
 }
@@ -87,8 +91,8 @@ describe('packed clients', () => {
       expect(await readFile(path.join(browser, 'types/library.d.ts'), 'utf8')).toBe(library);
       expect(await declarations(server)).not.toMatch(/orval|\/generate|\/dist\//iu);
       expect(await declarations(browser)).not.toMatch(/orval|\/generate|\/dist\//iu);
-      await expect(library).toMatchFileSnapshot('../snapshots/library.d.ts.txt');
-      await expect(await readFile(path.join(browser, 'types/records.d.ts'), 'utf8')).toMatchFileSnapshot('../snapshots/records.d.ts.txt');
+      await expect(library).toMatchFileSnapshot('../../fixtures/library.d.ts');
+      await expect(await readFile(path.join(browser, 'types/records.d.ts'), 'utf8')).toMatchFileSnapshot('../../fixtures/records.d.ts');
     },
     TIMEOUT,
   );

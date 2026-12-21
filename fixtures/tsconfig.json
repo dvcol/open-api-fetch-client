@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@dvcol/open-api-fetch-client": ["../src/index.ts"],
+      "@dvcol/open-api-fetch-client/generate": ["../src/generate.ts"]
+    }
+  },
+  "include": ["*.ts"]
+}

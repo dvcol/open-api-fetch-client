@@ -6,14 +6,17 @@ function check(value: boolean, message: string): void {
   if (!value) throw new Error(message);
 }
 
-let calls = 0;
+const DIRECT_AND_HISTORY = 2;
+let requests = 0;
 const options = {
   baseUrl: 'https://portal.invalid',
   credentials: 'include' as const,
-  async fetch(_input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     check(init?.credentials === 'include', 'missing session mode');
     check(!new Headers(init?.headers).has('Authorization'), 'unexpected token');
-    calls += 1;
+    const request = new Request(input, init);
+    check((await request.text()) === '', 'unexpected request body');
+    requests += 1;
     return Response.json({ id: 'one', title: 'Entry' });
   },
 };
@@ -23,19 +26,22 @@ const api = createClient(options);
 const cache = new QueryClient();
 const account = 'one';
 const queryKey = [account, 'history'];
-const load = () => cache.fetchQuery({
-  queryKey,
-  staleTime: Infinity,
-  queryFn: ({signal}) => api.history.list('me', undefined, {signal}),
-});
+async function load(): Promise<void> {
+  await cache.query({
+    queryKey,
+    staleTime: Infinity,
+    queryFn: async ({ signal }) => api.history.list('me', undefined, { signal }),
+  });
+}
 await load();
 await load();
-check(calls === 2, 'cache miss');
-await cache.invalidateQueries({queryKey});
+check(requests === DIRECT_AND_HISTORY, 'cache miss');
+await cache.invalidateQueries({ queryKey });
 await load();
-check(calls === 3, 'stale read');
+check(requests === DIRECT_AND_HISTORY + 1, 'stale read');
+const callsBeforeLogout = requests;
 cache.clear();
 check(cache.getQueryData(queryKey) === undefined, 'logout retained data');
 await load();
-check(calls === 4, 'logout did not invalidate');
+check(requests === callsBeforeLogout + 1, 'logout did not invalidate');
 cache.clear();

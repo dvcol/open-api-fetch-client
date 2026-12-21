@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
 
       - name: 🧱 Install
-        uses: dvcol/ci-tools/actions/setup@dvcol/shared-ci
+        uses: dvcol/ci-tools/actions/setup@v1.0.0
         with:
           lint-config-ref: 04911e558d64c0223c54bb819580d7d36c19f935
 

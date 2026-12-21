@@ -26,7 +26,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
-    uses: dvcol/ci-tools/.github/workflows/release.yml@dvcol/shared-ci
+    uses: dvcol/ci-tools/.github/workflows/release.yml@v1.0.0
     with:
       version: ${{ inputs.version }}
       lint-config-ref: 04911e558d64c0223c54bb819580d7d36c19f935

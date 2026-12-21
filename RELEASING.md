@@ -1,6 +1,6 @@
 # Releasing @dvcol/open-api-fetch-client
 
-Use the [shared workflows](https://github.com/dvcol/ci-tools) and the release tools in `package.json`. The current branch references are for testing. Switch to a reviewed ci-tools tag before the first release.
+Use the [shared workflows](https://github.com/dvcol/ci-tools) and the release tools in `package.json`. Pin the setup action and both reusable workflows to the same exact ci-tools version. Review updates together before a release.
 
 1. Protect the `github` environment for main and the `npm` environment for version tags. Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for `dvcol/open-api-fetch-client`, workflow `publish.yml` and environment `npm`. If npm requires an existing package, arrange an explicitly authorized first publish of the tested tarball before enabling trusted publishing.
 2. Run `pnpm run verify`. Preview the first release with `pnpm run release --first-release --dry-run`. For later releases use `pnpm run release --release-as patch --dry-run` with the intended increment.

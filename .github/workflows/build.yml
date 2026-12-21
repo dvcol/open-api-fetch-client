@@ -17,6 +17,6 @@ concurrency:
 
 jobs:
   package:
-    uses: dvcol/ci-tools/.github/workflows/package.yml@dvcol/shared-ci
+    uses: dvcol/ci-tools/.github/workflows/package.yml@dvcol/automatic-tags
     with:
       lint-config-ref: 04911e558d64c0223c54bb819580d7d36c19f935

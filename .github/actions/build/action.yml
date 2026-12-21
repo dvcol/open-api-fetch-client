@@ -1,0 +1,14 @@
+name: 🚧 Build
+description: Compile and validate the tarball in standalone projects
+runs:
+  using: composite
+  steps:
+    - name: 🧱 Install
+      uses: ./.github/actions/install
+
+    - name: 📦 Build and test npm package
+      shell: bash
+      run: |
+        # ================= 📦 Package =================
+        # Turbo builds, packs and validates the same tarball used for release.
+        pnpm exec turbo run test:package

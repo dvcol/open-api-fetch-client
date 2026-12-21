@@ -1,0 +1,37 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Library", "version": "1.0.0" },
+  "paths": {
+    "/history/{user}": {
+      "get": {
+        "tags": ["history"],
+        "operationId": "listHistory",
+        "parameters": [
+          { "in": "path", "name": "user", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "limit", "required": false, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Entry" } } }, "description": "Entry" },
+          "429": {
+            "description": "Busy",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } }
+          }
+        }
+      }
+    },
+    "/notes": {
+      "post": {
+        "tags": ["notes"],
+        "operationId": "addNote",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Entry" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Entry" } } }, "description": "Entry" },
+          "204": { "description": "Empty" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": { "Entry": { "type": "object", "required": ["title"], "properties": { "title": { "type": "string" }, "id": { "type": "string" } } } }
+  }
+}

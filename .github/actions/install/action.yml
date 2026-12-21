@@ -1,0 +1,25 @@
+name: 🧱 Install
+description: Install the pinned toolchain and dependencies
+runs:
+  using: composite
+  steps:
+    - name: 🏗️ Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+
+    - name: 🏗️ Setup pnpm
+      uses: pnpm/action-setup@v6
+      with:
+        cache: true
+
+    - name: 🧱 Install dependencies
+      shell: bash
+      run: |
+        # ================= 🧱 Install =================
+        # The runner has no local Git hooks.
+        echo "HUSKY=0" >> "$GITHUB_ENV"
+        echo "TSRS_FAST=0" >> "$GITHUB_ENV"
+        bash scripts/bootstrap-lint.sh
+        HUSKY=0 pnpm install --frozen-lockfile

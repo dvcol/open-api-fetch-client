@@ -1,0 +1,41 @@
+import { QueryClient } from '@tanstack/query-core';
+import { createClient } from './library.ts';
+import { createClient as records } from './records.ts';
+
+function check(value: boolean, message: string): void {
+  if (!value) throw new Error(message);
+}
+
+let calls = 0;
+const options = {
+  baseUrl: 'https://portal.invalid',
+  credentials: 'include' as const,
+  async fetch(_input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    check(init?.credentials === 'include', 'missing session mode');
+    check(!new Headers(init?.headers).has('Authorization'), 'unexpected token');
+    calls += 1;
+    return Response.json({ id: 'one', title: 'Entry' });
+  },
+};
+const direct = await records(options).records.find('one');
+check(direct.data.id === 'one', 'ordinary call failed');
+const api = createClient(options);
+const cache = new QueryClient();
+const account = 'one';
+const queryKey = [account, 'history'];
+const load = () => cache.fetchQuery({
+  queryKey,
+  staleTime: Infinity,
+  queryFn: ({signal}) => api.history.list('me', undefined, {signal}),
+});
+await load();
+await load();
+check(calls === 2, 'cache miss');
+await cache.invalidateQueries({queryKey});
+await load();
+check(calls === 3, 'stale read');
+cache.clear();
+check(cache.getQueryData(queryKey) === undefined, 'logout retained data');
+await load();
+check(calls === 4, 'logout did not invalidate');
+cache.clear();

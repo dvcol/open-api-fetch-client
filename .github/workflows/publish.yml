@@ -1,0 +1,113 @@
+name: ☁️ Publish
+run-name: ☁️ Publish - ${{ inputs.tag-name }}
+
+on:
+  workflow_call:
+    inputs:
+      tag-name:
+        type: string
+        required: true
+      commit-hash:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag-name:
+        description: Existing release tag selected as the workflow ref
+        type: string
+        required: true
+      commit-hash:
+        description: Full release commit SHA
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: 🚧 Verify release
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⛙ Checkout release ${{ github.ref }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 🏷️ Check release identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag-name }}
+          COMMIT: ${{ inputs.commit-hash }}
+        run: |
+          # ================= 🏷️ Release =================
+          # Validate before running any build scripts.
+          bash scripts/check-release.sh "$TAG" "$COMMIT"
+          test "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+
+      - name: 🚧 Build
+        uses: ./.github/actions/build
+
+      - name: 🧪 Verify release checks
+        run: |
+          # ================= 🧪 Verify =================
+          pnpm exec turbo run ci:lint ci:test
+
+      - name: 📦 Save verified tarball
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ github.run_attempt }}
+          path: |
+            open-api-fetch-client.tgz
+            .node-version
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2
+
+  publish-npm:
+    name: ☁️ Publish
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@dvcol/open-api-fetch-client
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: 📦 Download verified tarball
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact-id }}
+          merge-multiple: true
+
+      - name: 🏗️ Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: ☁️ Publish
+        env:
+          TAG: ${{ inputs.tag-name }}
+          COMMIT: ${{ inputs.commit-hash }}
+        run: |
+          # ================= ☁️ Publish =================
+          # Recheck the downloaded package before requesting a registry identity.
+          tar -xOf open-api-fetch-client.tgz package/package.json |
+            jq -e --arg version "${TAG#v}" '.name == "@dvcol/open-api-fetch-client" and .version == $version' > /dev/null
+
+          # The annotated release tag must still point to the approved revision.
+          test "$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$TAG^{}" | cut -f1)" = "$COMMIT"
+
+          # Trusted publishing uses the runner identity. Do not execute package scripts.
+          npm publish ./open-api-fetch-client.tgz --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org/

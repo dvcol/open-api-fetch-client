@@ -1,0 +1,107 @@
+import type { Mock } from 'vitest';
+
+import type { Transport } from '../../src/index.ts';
+
+import { describe, expect, it, vi } from 'vitest';
+
+import { createTransport, HttpError } from '../../src/index.ts';
+
+const BASE_URL = 'https://library.invalid';
+const EXPIRED = 'expired';
+
+interface ClientFixture {
+  send: Transport;
+  started: PromiseWithResolvers<boolean>;
+  ready: PromiseWithResolvers<boolean>;
+  refresh: Mock<() => Promise<void>>;
+  fetcher: Mock<typeof fetch>;
+}
+
+/** Hold credential rotation until every subscriber has seen the unauthorized read. */
+function expiredSession(): ClientFixture {
+  const started = Promise.withResolvers<boolean>();
+  const ready = Promise.withResolvers<boolean>();
+  let token = EXPIRED;
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(undefined, { status: 401 }));
+  const refresh = vi.fn(async (): Promise<void> => {
+    started.resolve(true);
+    await ready.promise;
+    token = 'fresh';
+    fetcher.mockResolvedValue(Response.json({ title: 'Entry' }));
+  });
+  const session = { getToken: (): string => token, refresh };
+  const send = createTransport({ baseUrl: BASE_URL, session, fetch: fetcher });
+  return { send, started, ready, refresh, fetcher };
+}
+
+/** Abort the first read only after both requests have entered the refresh path. */
+async function interruptRead(client: ClientFixture, controller: AbortController): Promise<unknown> {
+  const cancelled = client.send('/first', { signal: controller.signal });
+  const waiting = client.send('/second', {});
+  await client.started.promise;
+  controller.abort();
+  await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
+  client.ready.resolve(true);
+  return waiting;
+}
+
+describe('refresh isolation', () => {
+  it('lets a caller leave a shared refresh without cancelling the other read', async () => {
+    expect.assertions(5);
+    const client = expiredSession();
+    const controller = new AbortController();
+    await expect(interruptRead(client, controller)).resolves.toMatchObject({ data: { title: 'Entry' } });
+    expect(client.fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+    expect(client.fetcher).toHaveBeenCalledTimes(3);
+    expect(client.refresh).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('isolates identical credentials in different client instances', async () => {
+    expect.assertions(2);
+    const first = expiredSession();
+    const second = expiredSession();
+    first.ready.resolve(true);
+    second.ready.resolve(true);
+    await Promise.all([first.send('/me', {}), second.send('/me', {})]);
+    expect(first.refresh).toHaveBeenCalledOnce();
+    expect(second.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('clears a failed refresh so a later read can recover', async () => {
+    expect.assertions(3);
+    const client = expiredSession();
+    const failure = new Error('rotation failed');
+    client.refresh.mockRejectedValueOnce(failure);
+    await expect(client.send('/me', {})).rejects.toBe(failure);
+    client.ready.resolve(true);
+    await expect(client.send('/me', {})).resolves.toMatchObject({ status: 200 });
+    expect(client.refresh).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('request boundaries', () => {
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('never retries %s', async (method) => {
+    expect.assertions(3);
+    const client = expiredSession();
+    await expect(client.send('/mutate', { method })).rejects.toBeInstanceOf(HttpError);
+    expect(client.fetcher).toHaveBeenCalledOnce();
+    expect(client.refresh).not.toHaveBeenCalled();
+  });
+
+  it('rejects a different authority before passing any headers to fetch', async () => {
+    expect.assertions(2);
+    const client = expiredSession();
+    await expect(client.send('//another.invalid/me', {})).rejects.toThrow('Cross-origin');
+    expect(client.fetcher).not.toHaveBeenCalled();
+  });
+
+  it('never retries a rejected credential after logout', async () => {
+    expect.assertions(2);
+    const client = expiredSession();
+    const refresh = vi.fn<() => Promise<void>>();
+    const getToken = vi.fn<() => string | undefined>().mockReturnValueOnce(EXPIRED);
+    const send = createTransport({ baseUrl: BASE_URL, session: { getToken, refresh }, fetch: client.fetcher });
+    await expect(send('/me', {})).rejects.toBeInstanceOf(HttpError);
+    expect(client.fetcher).toHaveBeenCalledOnce();
+  });
+});

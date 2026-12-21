@@ -1,0 +1,72 @@
+name: 🚧 Build
+run-name: 🚧 Build - ${{ github.head_ref || github.ref_name }}
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 🚧 Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⛙ Checkout branch ${{ github.ref }}
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 🚧 Build
+        uses: ./.github/actions/build
+
+  test:
+    name: 🧪 Unit Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⛙ Checkout branch ${{ github.ref }}
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 🧱 Install
+        uses: ./.github/actions/install
+
+      - name: 🧪 Unit tests
+        run: |
+          # ================= 🧪 Unit tests =================
+          pnpm exec turbo run ci:test
+
+  lint:
+    name: 🧹 Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⛙ Checkout branch ${{ github.ref }}
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 🧱 Install
+        uses: ./.github/actions/install
+
+      - name: 🧹 Lint
+        run: |
+          # ================= 🧹 Lint =================
+          pnpm exec turbo run ci:lint
+
+      - name: 📝 Check PR title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # ================= 📝 Squash commit =================
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/pr-title.txt"
+          pnpm exec turbo run lint:commitlint -- --edit "$RUNNER_TEMP/pr-title.txt"

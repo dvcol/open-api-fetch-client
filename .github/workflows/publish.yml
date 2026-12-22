@@ -32,6 +32,11 @@ jobs:
       - name: 📦 Verify the release tarball
         run: pnpm exec turbo run ci:lint ci:test test:package
 
+      - name: 🔎 Check the packed version against the exact release tag
+        uses: dvcol/ci-tools/actions/verify-package@v2.0.0
+        with:
+          archive: open-api-fetch-client.tgz
+
       - name: 📦 Save verified package
         uses: actions/upload-artifact@v7
         with:

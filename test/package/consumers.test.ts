@@ -1,6 +1,7 @@
 import { copyFile, cp, mkdir, mkdtempDisposable, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { env } from 'node:process';
 
 import { execa as run } from 'execa';
 import { describe, expect, it } from 'vitest';
@@ -88,6 +89,21 @@ async function consumers(root: string): Promise<{ server: string; browser: strin
 }
 
 describe('packed clients', () => {
+  it('packs the checked-out package name and version', async () => {
+    expect.assertions(1);
+    const { stdout } = await run('tar', ['-xOf', ARCHIVE, 'package/package.json']);
+    const packed: unknown = JSON.parse(stdout);
+    expect(packed).toMatchObject({ name: manifest.name, version: manifest.version });
+  });
+
+  if (env.RELEASE_REF !== undefined) {
+    it('matches the exact stable release tag', () => {
+      expect.assertions(2);
+      expect(manifest.version).toMatch(/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u);
+      expect(env.RELEASE_REF).toBe(`refs/tags/v${manifest.version}`);
+    });
+  }
+
   it(
     'keeps the generated API stable across routes and independent of generator and UI dependencies',
     async () => {

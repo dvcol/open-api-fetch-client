@@ -26,9 +26,9 @@ const result = await client.history.list('me', { limit: 20 }, { signal: AbortSig
 if (result.status === 200) console.info(result.data.title);
 ```
 
-Use a separate instance per account and origin. For bearer credentials supply `session.getToken` and an optional async `session.refresh` that installs a rotated token before resolving. Keep secrets and storage in the application. Discard the instance on account changes. A 401 on GET or HEAD can trigger one retry. Concurrent reads can share the same pending refresh. Aborting a caller stops its wait. Writes never replay automatically.
+Use a separate instance per account and origin. For bearer credentials supply `session.getToken` and an optional async `session.refresh` that installs a rotated token before resolving. Keep secrets and storage in the application. Discard the instance on account changes. A 401 on GET or HEAD can trigger one retry. Concurrent reads can share the same pending refresh. Aborting a caller stops its wait. Writes never replay automatically. Fetch rejects redirects, including when a caller requests automatic following. Use the final endpoint URL.
 
-Successful requests return `data`, `headers` and `status`. A non-success response throws `HttpError`. Inspect its `response` for status, headers such as `Retry-After` and the error body. Network and cancellation errors propagate. The default decoder expects JSON. Provide `decode` for custom formats. The contract supplies static types. Applications that require runtime validation must validate decoded values.
+Successful requests return `data`, `headers` and `status`. A non-success response throws `HttpError`. Inspect its `response` for status, headers such as `Retry-After` and the error body. Network and cancellation errors propagate. The default decoder expects JSON and returns `undefined` for an empty body. Provide `decode` for custom formats. The contract supplies static types. Applications that require runtime validation must validate decoded values.
 
 Responses are never stored. A browser can wrap a typed method in a query library and pass its signal through. Scope cache keys by account, invalidate affected keys after writes and clear them on logout. See the [browser fixture](fixtures/browser.ts).
 

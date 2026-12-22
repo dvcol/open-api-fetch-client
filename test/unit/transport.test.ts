@@ -79,6 +79,40 @@ describe('refresh isolation', () => {
   });
 });
 
+/** Extract the public HTTP response while letting unexpected transport failures fail the test. */
+async function errorResponse(request: Promise<unknown>): Promise<Response> {
+  try {
+    await request;
+  } catch (error) {
+    if (error instanceof HttpError) return error.response;
+    throw error;
+  }
+  throw new Error('Expected HTTP 401');
+}
+
+describe('response bodies', () => {
+  it.each(['unchanged', 'cleared'])('preserves the original 401 body when the token is %s', async (outcome) => {
+    expect.assertions(2);
+    let token: string | undefined = EXPIRED;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ error: 'expired' }, { status: 401 }));
+    const refreshed = Promise.resolve(outcome === 'cleared' ? undefined : EXPIRED);
+    const refresh = async (): Promise<void> => {
+      token = await refreshed;
+    };
+    const send = createTransport({ baseUrl: BASE_URL, session: { getToken: () => token, refresh }, fetch: fetcher });
+    const response = await errorResponse(send('/me', {}));
+    await expect(response.json()).resolves.toStrictEqual({ error: 'expired' });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it('accepts a successful empty response even when Fetch provides a stream', async () => {
+    expect.assertions(1);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(''));
+    const send = createTransport({ baseUrl: BASE_URL, fetch: fetcher });
+    await expect(send('/empty', {})).resolves.toMatchObject({ status: 200, data: undefined });
+  });
+});
+
 describe('request boundaries', () => {
   it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('never retries %s', async (method) => {
     expect.assertions(3);

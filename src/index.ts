@@ -40,12 +40,20 @@ function resolveUrl(base: URL, path: string): URL {
   return url;
 }
 
+/** Successful responses can have zero bytes even when Fetch supplies a body stream. */
+async function decodeJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (text === '') return undefined;
+  const data: unknown = JSON.parse(text);
+  return data;
+}
+
 /** Preserve response metadata while allowing adapters to decode exact integers or non-JSON data. */
 async function read(response: Response, method: string, decode: ClientOptions['decode']): Promise<HttpResponse> {
   if (!response.ok) throw new HttpError(response);
   const { headers, status } = response;
   if (method === 'HEAD' || status === EMPTY || status === RESET || !response.body) return { data: undefined, headers, status };
-  const data: unknown = decode ? await decode(response) : await response.json();
+  const data = await (decode ?? decodeJson)(response);
   return { data, headers, status };
 }
 
@@ -54,7 +62,19 @@ function requestOptions(defaults: RequestInit, init: RequestInit, token?: string
   const headers = new Headers(defaults.headers);
   for (const [name, value] of new Headers(init.headers)) headers.set(name, value);
   if (token !== undefined) headers.set('Authorization', `Bearer ${token}`);
-  return { ...defaults, ...init, headers };
+  // A 307 or 308 would otherwise replay a write and could forward custom headers to another origin.
+  return { ...defaults, ...init, headers, redirect: 'error' };
+}
+
+/** On rotation failure the caller receives the refresh error, so release the discarded HTTP body. */
+async function refreshedToken(session: Session, response: Response, rotation: Promise<void>): Promise<string | undefined> {
+  try {
+    await rotation;
+    return session.getToken();
+  } catch (error) {
+    await response.body?.cancel();
+    throw error;
+  }
 }
 
 /** One transport per account. No response persistence, deduplication or automatic write retries. */
@@ -70,12 +90,12 @@ function createTransport(options: ClientOptions): Transport {
     const token = session?.getToken();
     const response = await request(url, requestOptions(defaults, init, token));
     const safeRead = method === 'GET' || method === 'HEAD';
-    if (!safeRead || response.status !== UNAUTHORIZED || token === undefined || !refresh) return response;
+    if (!safeRead || response.status !== UNAUTHORIZED || token === undefined || !session || !refresh) return response;
 
+    const next = await refreshedToken(session, response, refresh(token, init.signal));
+    if (next === undefined || token === next) return response;
+    // Keep an unreplayed 401 readable through HttpError.response.
     await response.body?.cancel();
-    await refresh(token, init.signal);
-    const next = session?.getToken();
-    if (next === undefined || token === next) throw new HttpError(response);
     return request(url, requestOptions(defaults, init, next));
   }
 

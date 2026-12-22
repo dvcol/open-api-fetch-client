@@ -7,7 +7,6 @@ import { expectTypeOf } from 'vitest';
 const OK = 200;
 const CREATED = 201;
 const NO_CONTENT = 204;
-const RATE_LIMITED = 429;
 type Library = ReturnType<typeof createLibrary>;
 type List = Library['history']['list'];
 type Add = Library['notes']['addNote'];
@@ -30,13 +29,7 @@ interface Result<Status extends number, Data> {
 expectTypeOf<Entry>().toEqualTypeOf<HistoryItem>();
 expectTypeOf<RecordItem>().toEqualTypeOf<RecordValue>();
 
-expectTypeOf<List>().toExtend<
-  (
-    user: string,
-    params?: { limit?: number },
-    options?: RequestInit,
-  ) => Promise<Result<typeof OK, HistoryItem> | Result<typeof RATE_LIMITED, { error?: string }>>
->();
+expectTypeOf<List>().toExtend<(user: string, params?: { limit?: number }, options?: RequestInit) => Promise<Result<typeof OK, HistoryItem>>>();
 expectTypeOf<Add>().toExtend<
   (entry: HistoryItem, options?: RequestInit) => Promise<Result<typeof CREATED, HistoryItem> | Result<typeof NO_CONTENT, void>>
 >();

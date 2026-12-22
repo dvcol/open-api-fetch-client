@@ -80,7 +80,8 @@ async function generateClient({ input, output, aliases = {} }: GenerateOptions):
           override: {
             // Omit generator branding and version banners so tool upgrades yield meaningful source diffs.
             header: false,
-            fetch: { includeHttpResponseReturnType: true },
+            // The transport rejects non-2xx responses with HttpError, so only successful statuses resolve.
+            fetch: { includeHttpResponseReturnType: true, forceSuccessResponse: true },
             operationName: ({ operationId, tags }) => register(names, operationName(operationId, tags, aliases)),
           },
         },

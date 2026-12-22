@@ -161,3 +161,6 @@ vite.config.ts.timestamp-*
 
 # Rebuild fixture clients from the two contracts during setup.
 fixtures/generated/
+
+# The release workflow checks out a separate, independently tested repository here.
+/.ci-tools/

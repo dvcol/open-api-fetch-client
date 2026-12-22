@@ -1,0 +1,70 @@
+name: ☁️ Publish
+run-name: ☁️ Publish - ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: '0'
+      TSRS_FAST: '0'
+    steps:
+      - name: ⛙ Checkout release
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 🧱 Install
+        uses: dvcol/ci-tools/actions/setup@v1.0.0
+        with:
+          lint-config-ref: 04911e558d64c0223c54bb819580d7d36c19f935
+
+      - name: 📦 Verify the release tarball
+        run: pnpm exec turbo run ci:lint ci:test test:package
+
+      - name: 📦 Save verified package
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: |
+            open-api-fetch-client.tgz
+            .node-version
+            package.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: 📦 Download verified package
+        uses: actions/download-artifact@v8
+        with:
+          name: package
+
+      - name: 🏗️ Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: 🏗️ Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: ☁️ Publish with npm provenance
+        run: pnpm publish ./open-api-fetch-client.tgz --access public --provenance --ignore-scripts --no-git-checks

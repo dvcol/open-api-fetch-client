@@ -1,0 +1,107 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Records",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/records/{id}": {
+      "get": {
+        "tags": ["records"],
+        "operationId": "find",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/{send}/{options}": {
+      "get": {
+        "tags": ["records"],
+        "operationId": "lookup",
+        "parameters": [
+          {
+            "name": "send",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "options",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Named models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "RecordItem": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "title"]
+      },
+      "ClientOptions": {
+        "type": "object",
+        "properties": {
+          "send": {
+            "$ref": "#/components/schemas/Send"
+          }
+        },
+        "required": ["send"]
+      },
+      "Send": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"]
+      }
+    }
+  }
+}

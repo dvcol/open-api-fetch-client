@@ -1,0 +1,22 @@
+name: 🚧 Build
+run-name: 🚧 Build - ${{ github.head_ref || github.ref_name }}
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    uses: dvcol/ci-tools/.github/workflows/package.yml@v1.0.0
+    with:
+      lint-config-ref: 04911e558d64c0223c54bb819580d7d36c19f935

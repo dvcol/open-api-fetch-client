@@ -1,0 +1,89 @@
+{
+  "name": "@dvcol/open-api-fetch-client",
+  "version": "1.0.0",
+  "description": "Generate typed OpenAPI resources with an instance-scoped Fetch transport",
+  "homepage": "https://github.com/dvcol/open-api-fetch-client",
+  "bugs": "https://github.com/dvcol/open-api-fetch-client/issues",
+  "license": "MIT",
+  "author": "dvcol",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dvcol/open-api-fetch-client.git"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./generate": {
+      "types": "./dist/generate.d.ts",
+      "import": "./dist/generate.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepare": "husky && pnpm run setup:fixtures",
+    "setup:fixtures": "pnpm run build && pnpm run generate:fixtures",
+    "build": "tsc -p tsconfig.build.json",
+    "pack:tarball": "pnpm pack --out open-api-fetch-client.tgz",
+    "format": "oxfmt --write",
+    "lint": "pnpm run setup:fixtures && pnpm run lint:type && pnpm run lint:fixtures && pnpm run lint:oxlint && pnpm run lint:oxfmt",
+    "lint:type": "tsc --noEmit",
+    "lint:oxlint": "oxlint",
+    "lint:oxfmt": "oxfmt --check",
+    "lint:commitlint": "commitlint --strict",
+    "lint:publint": "publint open-api-fetch-client.tgz --strict",
+    "test:unit": "vitest run --dir test/unit",
+    "test:package": "vitest run --dir test/package",
+    "verify": "pnpm run lint && pnpm run test:unit && pnpm run verify:package",
+    "verify:package": "pnpm run build && pnpm run pack:tarball && pnpm run lint:publint && pnpm run test:package",
+    "release": "commit-and-tag-version",
+    "release:changelog": "extract-changelog-release",
+    "generate:fixtures": "node fixtures/generate.ts",
+    "lint:fixtures": "tsc --noEmit -p fixtures"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@commitlint/types": "21.3.0",
+    "@dvcol/lint-config": "1.0.0",
+    "@faker-js/faker": "10.3.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@tanstack/query-core": "5.108.9",
+    "@types/node": "26.6.12",
+    "@types/picomatch": "4.0.2",
+    "commit-and-tag-version": "13.6.1",
+    "execa": "9.6.1",
+    "extract-changelog-release": "1.0.2",
+    "husky": "9.1.7",
+    "orval": "8.54.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "publint": "0.3.25",
+    "tsrs": "7.1.0",
+    "turbo": "2.11.17",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "orval": "8.54.0"
+  },
+  "peerDependenciesMeta": {
+    "orval": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "packageManager": "pnpm@12.30.1"
+}

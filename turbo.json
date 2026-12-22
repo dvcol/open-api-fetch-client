@@ -1,0 +1,47 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalPassThroughEnv": ["HUSKY", "npm_config_registry", "pnpm_config_registry"],
+  "tasks": {
+    "build": {
+      "outputs": ["dist/**"]
+    },
+    "pack:tarball": {
+      "dependsOn": ["build"],
+      "outputs": ["open-api-fetch-client.tgz"],
+      "cache": false
+    },
+    "lint:commitlint": {
+      "cache": false
+    },
+    "lint:publint": {
+      "dependsOn": ["pack:tarball"]
+    },
+    "test:package": {
+      "dependsOn": ["lint:publint"],
+      "cache": false
+    },
+    "lint:type": {},
+    "lint:oxlint": {
+      "env": ["TSRS_FAST"],
+      "cache": false,
+      "dependsOn": ["generate:fixtures"]
+    },
+    "lint:oxfmt": {
+      "cache": false
+    },
+    "ci:lint": {
+      "dependsOn": ["lint:type", "lint:oxlint", "lint:oxfmt", "lint:fixtures"]
+    },
+    "test:unit": {},
+    "ci:test": {
+      "dependsOn": ["test:unit"]
+    },
+    "generate:fixtures": {
+      "dependsOn": ["build"],
+      "outputs": ["fixtures/generated/**"]
+    },
+    "lint:fixtures": {
+      "dependsOn": ["generate:fixtures"]
+    }
+  }
+}

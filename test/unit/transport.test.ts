@@ -139,3 +139,28 @@ describe('request boundaries', () => {
     expect(client.fetcher).toHaveBeenCalledOnce();
   });
 });
+
+/** Reuse the same inputs while the first call is paused in credential rotation. */
+async function reuseDuringRefresh(client: ClientFixture): Promise<void> {
+  const headers = new Headers({ 'X-Entry': 'one' });
+  const options: RequestInit = { method: 'GET', headers };
+  const read = client.send('/entries/1', options);
+  await client.started.promise;
+  headers.set('X-Entry', 'two');
+  options.method = 'DELETE';
+  await expect(client.send('/entries/2', options)).rejects.toBeInstanceOf(HttpError);
+  client.ready.resolve(true);
+  await read;
+}
+
+it('replays the original read when a caller reuses options and headers for a write', async () => {
+  expect.assertions(4);
+  const client = expiredSession();
+  await reuseDuringRefresh(client);
+  const retry = client.fetcher.mock.calls.at(-1);
+  if (!retry) throw new Error('Expected a retry');
+  const request = new Request(...retry);
+  expect(request.method).toBe('GET');
+  expect(request.url).toBe(new URL('/entries/1', BASE_URL).href);
+  expect(Object.fromEntries(request.headers)).toStrictEqual({ 'x-entry': 'one', authorization: 'Bearer fresh' });
+});

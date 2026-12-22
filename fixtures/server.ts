@@ -1,9 +1,11 @@
+import type { ClientOptions, Send } from './generated/records.ts';
 import type { Entry } from './generated/library.ts';
 
 import assert from 'node:assert/strict';
 import { HttpError } from '@dvcol/open-api-fetch-client';
 import { createClient } from './generated/library.ts';
 import { createClient as movedClient } from './generated/moved.ts';
+import { createClient as records } from './generated/records.ts';
 
 const SUCCESS = 200;
 const RATE_LIMITED = 429;
@@ -54,3 +56,18 @@ await assert.rejects(
   moved.history.list('me'),
   (error: unknown) => error instanceof HttpError && error.response.status === RATE_LIMITED && error.response.headers.get('Retry-After') === '10',
 );
+
+const namedResponse = Promise.resolve(Response.json({ send: { title: 'Entry' } }));
+const names = records({
+  baseUrl,
+  async fetch(input, init) {
+    const request = new Request(input, init);
+    assert.equal(request.url, `${baseUrl}/records/a%2Fb/c%20d`);
+    assert.equal(request.headers.get('X-Entry'), 'one');
+    return namedResponse;
+  },
+});
+const lookup = await names.records.lookup('a/b', 'c d', { headers: { 'X-Entry': 'one' } });
+const model: ClientOptions = lookup.data;
+const message: Send = model.send;
+assert.equal(message.title, 'Entry');

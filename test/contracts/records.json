@@ -32,6 +32,42 @@
           }
         }
       }
+    },
+    "/records/{send}/{options}": {
+      "get": {
+        "tags": ["records"],
+        "operationId": "lookup",
+        "parameters": [
+          {
+            "name": "send",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "options",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Named models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientOptions"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -47,6 +83,24 @@
           }
         },
         "required": ["id", "title"]
+      },
+      "ClientOptions": {
+        "type": "object",
+        "properties": {
+          "send": {
+            "$ref": "#/components/schemas/Send"
+          }
+        },
+        "required": ["send"]
+      },
+      "Send": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["title"]
       }
     }
   }

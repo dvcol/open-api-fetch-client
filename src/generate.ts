@@ -1,4 +1,4 @@
-import type { GeneratorClient, GeneratorMutator, OutputClientFunc } from 'orval';
+import type { GeneratorClient, GeneratorMutator, GeneratorVerbOptions, GetterParam, OutputClientFunc } from 'orval';
 
 import type { Aliases, Operation } from './names.ts';
 
@@ -28,15 +28,58 @@ const MUTATOR: GeneratorMutator = {
   isHook: false,
 };
 
+const PATH_BINDINGS = new Set(['send', 'options']);
+
+/** Avoid collisions with the bound transport, request options and other arguments. */
+function pathAliases(verb: GeneratorVerbOptions): Map<string, string> {
+  const used = new Set(verb.props.map((prop) => prop.name));
+  const aliases = new Map<string, string>();
+  for (const { name } of verb.params) {
+    if (PATH_BINDINGS.has(name)) {
+      let alias = `${name}Path`;
+      while (used.has(alias)) alias += 'Path';
+      used.add(alias);
+      aliases.set(name, alias);
+    }
+  }
+  return aliases;
+}
+
+/** Rename local path arguments before Orval builds the URL helper and the request signature. */
+function bindPath(verb: GeneratorVerbOptions, route: string): { verb: GeneratorVerbOptions; route: string } {
+  const aliases = pathAliases(verb);
+  if (aliases.size === 0) return { verb, route };
+  let template = route;
+  for (const [name, alias] of aliases) {
+    template = template.replaceAll(`\${${name}}`, `\${${alias}}`);
+  }
+
+  /** Preserve parameter types, defaults and encoding metadata. */
+  function rename<Parameter extends Pick<GetterParam, 'name' | 'definition' | 'implementation'>>(param: Parameter): Parameter {
+    const name = aliases.get(param.name);
+    if (name === undefined) return param;
+    return {
+      ...param,
+      name,
+      definition: param.definition.replace(param.name, name),
+      implementation: param.implementation.replace(param.name, name),
+    };
+  }
+  const params = verb.params.map(rename);
+  const props = verb.props.map((prop) => (prop.type === 'param' ? rename(prop) : prop));
+  return { verb: { ...verb, params, props }, route: template };
+}
+
 /** Bind the transport at client construction, leaving path, query and body generation with Orval. */
 const resourceClient: OutputClientFunc = (clients) => ({
   ...clients.fetch,
-  client: async (verb, ...args): Promise<GeneratorClient> => {
-    const built = await clients.fetch.client({ ...verb, mutator: MUTATOR }, ...args);
+  client: async (verb, options, ...args): Promise<GeneratorClient> => {
+    const pathBindings = bindPath(verb, options.route);
+    const built = await clients.fetch.client({ ...pathBindings.verb, mutator: MUTATOR }, { ...options, route: pathBindings.route }, ...args);
     const signature = `export const ${verb.operationName} = async`;
     if (!built.implementation.includes(signature)) throw new Error(`Unexpected Fetch signature for ${verb.operationId}`);
     const implementation = built.implementation
-      .replace(signature, `const ${verb.operationName} = (send: Send) => async`)
+      .replace(signature, `const ${verb.operationName} = (send: $Send) => async`)
       .replaceAll('Parameters<typeof send>[1]', 'RequestInit')
       .replaceAll('export const get', 'const get');
     return { ...built, implementation };
@@ -53,10 +96,10 @@ function factory(names: Map<string, Operation>): string {
   }
   const members = Array.from(groups, ([name, methods]) => `${name}: { ${methods.join(', ')} }`);
   return `
-type Send = <Result>(path: string, init: RequestInit) => Promise<Result>;
+type $Send = <Result>(path: string, init: RequestInit) => Promise<Result>;
 
-export function createClient(options: ClientOptions) {
-  const send = createTransport(options) as Send;
+export function createClient(options: $ClientOptions) {
+  const send = createTransport(options) as $Send;
   return { ${members.join(', ')} };
 }
 `;
@@ -90,7 +133,7 @@ async function generateClient({ input, output, aliases = {} }: GenerateOptions):
       { throwOnError: true },
     );
     const moduleSource = await readFile(target, 'utf8');
-    const imports = "import { createTransport, type ClientOptions } from '@dvcol/open-api-fetch-client';\n";
+    const imports = "import { createTransport, type ClientOptions as $ClientOptions } from '@dvcol/open-api-fetch-client';\n";
     await writeFile(output, imports + moduleSource + factory(names));
   } finally {
     await rm(directory, { recursive: true, force: true });

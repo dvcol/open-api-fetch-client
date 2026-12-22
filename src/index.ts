@@ -101,8 +101,10 @@ function createTransport(options: ClientOptions): Transport {
 
   return async (path, init): Promise<HttpResponse> => {
     const url = resolveUrl(base, path);
-    const method = init.method?.toUpperCase() ?? 'GET';
-    return read(await send(url, init, method), method, decode);
+    // Callers can reuse their options as soon as the first request starts. Keep both attempts on the same method and headers.
+    const snapshot = { ...init, headers: new Headers(init.headers) };
+    const method = snapshot.method?.toUpperCase() ?? 'GET';
+    return read(await send(url, snapshot, method), method, decode);
   };
 }
 

@@ -17,6 +17,4 @@ concurrency:
 
 jobs:
   package:
-    uses: dvcol/ci-tools/.github/workflows/package.yml@v1.0.0
-    with:
-      lint-config-ref: 04911e558d64c0223c54bb819580d7d36c19f935
+    uses: dvcol/ci-tools/.github/workflows/package.yml@v2.0.0

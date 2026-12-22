@@ -22,8 +22,6 @@ jobs:
     permissions:
       contents: write
     uses: dvcol/ci-tools/.github/workflows/release.yml@v2.0.0
-    with:
-      lint-config-ref: 04911e558d64c0223c54bb819580d7d36c19f935
 
   # Start at the tag so npm provenance refers to the versioned commit.
   publish:

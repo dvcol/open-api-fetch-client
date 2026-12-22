@@ -1,9 +1,9 @@
 registry: https://registry.npmjs.org/
 strictPeerDependencies: true
 minimumReleaseAgeStrict: true
-# Use the verified local preset until its first npm release is available.
-overrides:
-  '@dvcol/lint-config': link:./.local/lint-config
+# We publish @dvcol packages ourselves. Keep the 24-hour wait for third-party releases.
+minimumReleaseAgeExclude:
+  - '@dvcol/*'
 allowBuilds:
   # Vite uses the platform binary installed by pnpm and does not need a postinstall download.
   esbuild: false

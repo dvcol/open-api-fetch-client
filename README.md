@@ -4,7 +4,7 @@ Generate a typed resource tree from a trusted local OpenAPI contract. Each clien
 
 ## Generate a client
 
-Use Node 26 and install the matching Orval peer (`8.54.0`) in the project that generates code. Install the runtime package in every project that imports the generated module. The package is unreleased, so use a local tarball for now.
+Use Node 26 and install the matching Orval peer (`8.54.0`) in the project that generates code. Install the runtime package in every project that imports the generated module.
 
 ```ts
 import { generateClient } from '@dvcol/open-api-fetch-client/generate';
@@ -34,17 +34,11 @@ Responses are never stored. A browser can wrap a typed method in a query library
 
 ## Development
 
-Use Node from `.node-version` and pnpm from `package.json`. While the preset is unpublished, link a built [lint-config checkout](https://github.com/dvcol/lint-config/commit/04911e558d64c0223c54bb819580d7d36c19f935) into the ignored `.local` directory. CI checks out and builds the same revision. For a live link to a sibling checkout, run these commands once.
+Use Node from `.node-version` and pnpm from `package.json`.
 
 ```sh
-pnpm --dir ../lint-config install --frozen-lockfile
-pnpm --dir ../lint-config run build
-mkdir -p .local
-ln -s ../../lint-config .local/lint-config
 pnpm install --frozen-lockfile
 ```
-
-Rebuild the preset after local changes. Keep an existing link in place when reinstalling dependencies.
 
 Run `pnpm run lint`, `pnpm run test:unit` and `pnpm run verify:package` to validate the package.
 

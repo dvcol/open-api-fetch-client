@@ -1,6 +1,6 @@
 # Working on open-api-fetch-client
 
-- Use the pinned Node and pnpm versions. Follow [README.md](README.md) for the temporary lint preset link.
+- Use the pinned Node and pnpm versions. Install with `pnpm install --frozen-lockfile`.
 - Keep generation in the build entry point. The Fetch runtime must remain independent of generator, framework, storage and cache packages.
 - Run the affected lint scripts, unit tests and packed consumer tests after changes. Keep generated fixtures local. Review the API diff before changing the independent type expectations in `fixtures/compatibility.ts`. Rehearse the release CLI only in dry-run mode.
 - Use pnpm locally and Turbo for CI dependencies. Pin public GitHub Actions by version tag.

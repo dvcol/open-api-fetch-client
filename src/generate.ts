@@ -1,6 +1,6 @@
 import type { GeneratorClient, GeneratorMutator, GeneratorVerbOptions, GetterParam, OutputClientFunc } from 'orval';
 
-import type { Aliases, Operation } from './names.ts';
+import type { NamingOptions, Operation } from './names.ts';
 
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,10 +10,9 @@ import { generate } from 'orval';
 
 import { operationName, register } from './names.ts';
 
-interface GenerateOptions {
+interface GenerateOptions extends NamingOptions {
   input: string;
   output: string;
-  aliases?: Aliases;
 }
 
 // Supply the two-argument Fetch signature directly so no file-scoped transport is imported.
@@ -106,7 +105,7 @@ export function createClient(options: $ClientOptions) {
 }
 
 /** Generate from a trusted local specification. Do not write partial output on generation failure. */
-async function generateClient({ input, output, aliases = {} }: GenerateOptions): Promise<void> {
+async function generateClient({ input, output, ...naming }: GenerateOptions): Promise<void> {
   const directory = await mkdtemp(path.join(tmpdir(), 'open-api-'));
   const target = path.join(directory, 'resource.ts');
   const names = new Map<string, Operation>();
@@ -125,7 +124,7 @@ async function generateClient({ input, output, aliases = {} }: GenerateOptions):
             header: false,
             // The transport rejects non-2xx responses with HttpError, so only successful statuses resolve.
             fetch: { includeHttpResponseReturnType: true, forceSuccessResponse: true },
-            operationName: ({ operationId, tags }) => register(names, operationName(operationId, tags, aliases)),
+            operationName: ({ operationId, tags }) => register(names, operationName(operationId, tags, naming)),
           },
         },
       },

@@ -77,18 +77,29 @@ async function refreshedToken(session: Session, response: Response, rotation: Pr
   }
 }
 
+/** Capture the current session once, before reading credentials. The same signal covers a retry. */
+function snapshotRequest(init: RequestInit, session?: Session): RequestInit {
+  const snapshot = { ...init, headers: new Headers(init.headers) };
+  const lifetime = session?.getSignal?.();
+  if (lifetime) snapshot.signal = init.signal ? AbortSignal.any([lifetime, init.signal]) : lifetime;
+  snapshot.signal?.throwIfAborted();
+  return snapshot;
+}
+
 /** One transport per account. No response persistence, deduplication or automatic write retries. */
 function createTransport(options: ClientOptions): Transport {
   const { session, credentials, decode } = options;
   const base = new URL(options.baseUrl);
   const refresh = session?.refresh ? createRefresh(session) : undefined;
   const request = options.fetch ?? globalThis.fetch;
-  const defaults = { headers: new Headers(options.headers), ...(credentials && { credentials }) };
+  const defaults: RequestInit = { headers: new Headers(options.headers) };
+  if (credentials) defaults.credentials = credentials;
 
   /** Only replay safe reads after successful rotation. */
   async function send(url: URL, init: RequestInit, method: string): Promise<Response> {
     const token = session?.getToken();
     const response = await request(url, requestOptions(defaults, init, token));
+    init.signal?.throwIfAborted();
     const safeRead = method === 'GET' || method === 'HEAD';
     if (!safeRead || response.status !== UNAUTHORIZED || token === undefined || !session || !refresh) return response;
 
@@ -96,15 +107,20 @@ function createTransport(options: ClientOptions): Transport {
     if (next === undefined || token === next) return response;
     // Keep an unreplayed 401 readable through HttpError.response.
     await response.body?.cancel();
+    init.signal?.throwIfAborted();
     return request(url, requestOptions(defaults, init, next));
   }
 
   return async (path, init): Promise<HttpResponse> => {
     const url = resolveUrl(base, path);
     // Callers can reuse their options as soon as the first request starts. Keep both attempts on the same method and headers.
-    const snapshot = { ...init, headers: new Headers(init.headers) };
+    const snapshot = snapshotRequest(init, session);
     const method = snapshot.method?.toUpperCase() ?? 'GET';
-    return read(await send(url, snapshot, method), method, decode);
+    const response = await send(url, snapshot, method);
+    snapshot.signal?.throwIfAborted();
+    const result = await read(response, method, decode);
+    snapshot.signal?.throwIfAborted();
+    return result;
   };
 }
 

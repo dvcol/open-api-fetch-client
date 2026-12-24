@@ -1,6 +1,6 @@
 import type { Mock } from 'vitest';
 
-import type { Transport } from '../../src/index.ts';
+import type { Session, Transport } from '../../src/index.ts';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +18,7 @@ interface ClientFixture {
 }
 
 /** Hold credential rotation until every subscriber has seen the unauthorized read. */
-function expiredSession(): ClientFixture {
+function expiredSession(getSignal?: () => AbortSignal): ClientFixture {
   const started = Promise.withResolvers<boolean>();
   const ready = Promise.withResolvers<boolean>();
   let token = EXPIRED;
@@ -29,7 +29,8 @@ function expiredSession(): ClientFixture {
     token = 'fresh';
     fetcher.mockResolvedValue(Response.json({ title: 'Entry' }));
   });
-  const session = { getToken: (): string => token, refresh };
+  const session: Session = { getToken: () => token, refresh };
+  if (getSignal) session.getSignal = getSignal;
   const send = createTransport({ baseUrl: BASE_URL, session, fetch: fetcher });
   return { send, started, ready, refresh, fetcher };
 }
@@ -45,6 +46,14 @@ async function interruptRead(client: ClientFixture, controller: AbortController)
   return waiting;
 }
 
+/** End the first login while its credential rotation is still outstanding. */
+async function endSession(client: ClientFixture, account: AbortController): Promise<void> {
+  const first = client.send('/first', {});
+  await client.started.promise;
+  account.abort();
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+}
+
 describe('refresh isolation', () => {
   it('lets a caller leave a shared refresh without cancelling the other read', async () => {
     expect.assertions(5);
@@ -54,6 +63,18 @@ describe('refresh isolation', () => {
     expect(client.fetcher.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
     expect(client.fetcher).toHaveBeenCalledTimes(3);
     expect(client.refresh).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('isolates repeated credentials after replacing the session during refresh', async () => {
+    expect.assertions(3);
+    let account = new AbortController();
+    const client = expiredSession(() => account.signal);
+    await endSession(client, account);
+    account = new AbortController();
+    client.refresh.mockRejectedValueOnce(new Error('new session'));
+    await expect(client.send('/second', {})).rejects.toThrow('new session');
+    client.ready.resolve(true);
+    expect(client.refresh).toHaveBeenCalledTimes(2);
   });
 
   it('isolates identical credentials in different client instances', async () => {

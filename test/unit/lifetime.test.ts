@@ -157,3 +157,29 @@ it.each(['reject', 'stall'])('preserves a decoder failure when stream cancellati
   await expect(Promise.race([send('/entries', {}), setImmediate()])).rejects.toBe(failure);
   expect(cancel).toHaveBeenCalledOnce();
 });
+/** A decoder may inspect a prefix and leave an unlocked, partially consumed stream. */
+async function rejectPrefix(response: Response): Promise<never> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Missing stream');
+  try {
+    await reader.read();
+    throw new Error('Unknown format');
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+it('releases the remaining bytes when a decoder rejects after reading a prefix', async () => {
+  expect.assertions(2);
+  const cancel = vi.fn<() => void>();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller): void {
+      controller.enqueue(new Uint8Array([1]));
+    },
+    cancel,
+  });
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(stream));
+  const send = createTransport({ baseUrl: BASE, fetch: fetcher, decode: rejectPrefix });
+  await expect(send('/entries', {})).rejects.toThrow('Unknown format');
+  expect(cancel).toHaveBeenCalledOnce();
+});

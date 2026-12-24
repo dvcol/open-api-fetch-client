@@ -85,7 +85,8 @@ async function withCancellation(signal: RequestInit['signal'], run: () => Promis
 
 /** An abandoned stream may reject or stall during cleanup. Neither can delay or replace the original request failure. */
 function discard(response?: Response): void {
-  if (!response?.body || response.bodyUsed || response.body.locked) return;
+  // A decoder may have read only the prefix. An unlocked stream can still have bytes left.
+  if (!response?.body || response.body.locked) return;
   // oxlint-disable-next-line no-void -- A custom stream can stall forever. Observe its rejection without blocking this caller's abort or retry.
   void Promise.allSettled([response.body.cancel()]);
 }

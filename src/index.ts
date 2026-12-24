@@ -66,11 +66,27 @@ function requestOptions(defaults: RequestInit, init: RequestInit, token?: string
   return { ...defaults, ...init, headers, redirect: 'error' };
 }
 
+/** A caller can stop waiting even when a custom fetcher or decoder ignores cancellation. */
+async function waitForRequest(signal: AbortSignal | null | undefined, run: () => Promise<HttpResponse>): Promise<HttpResponse> {
+  if (!signal) return run();
+  signal.throwIfAborted();
+  const cancelled = Promise.withResolvers<never>();
+  const onAbort = (): void => {
+    cancelled.reject(signal.reason);
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    return await Promise.race([cancelled.promise, run()]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 /** On rotation failure the caller receives the refresh error, so release the discarded HTTP body. */
-async function refreshedToken(session: Session, response: Response, rotation: Promise<void>): Promise<string | undefined> {
+async function awaitRotation(response: Response, rotation: Promise<void>, signal?: AbortSignal | null): Promise<void> {
   try {
     await rotation;
-    return session.getToken();
+    signal?.throwIfAborted();
   } catch (error) {
     await response.body?.cancel();
     throw error;
@@ -82,7 +98,6 @@ function snapshotRequest(init: RequestInit, session?: Session): RequestInit {
   const snapshot = { ...init, headers: new Headers(init.headers) };
   const lifetime = session?.getSignal?.();
   if (lifetime) snapshot.signal = init.signal ? AbortSignal.any([lifetime, init.signal]) : lifetime;
-  snapshot.signal?.throwIfAborted();
   return snapshot;
 }
 
@@ -95,20 +110,31 @@ function createTransport(options: ClientOptions): Transport {
   const defaults: RequestInit = { headers: new Headers(options.headers) };
   if (credentials) defaults.credentials = credentials;
 
+  /** Release a late response from a fetch implementation that ignored its abort signal. */
+  async function dispatch(url: URL, init: RequestInit, token?: string): Promise<Response> {
+    init.signal?.throwIfAborted();
+    const response = await request(url, requestOptions(defaults, init, token));
+    if (init.signal?.aborted === true) {
+      await response.body?.cancel();
+      init.signal.throwIfAborted();
+    }
+    return response;
+  }
+
   /** Only replay safe reads after successful rotation. */
   async function send(url: URL, init: RequestInit, method: string): Promise<Response> {
     const token = session?.getToken();
-    const response = await request(url, requestOptions(defaults, init, token));
+    const response = await dispatch(url, init, token);
     init.signal?.throwIfAborted();
     const safeRead = method === 'GET' || method === 'HEAD';
     if (!safeRead || response.status !== UNAUTHORIZED || token === undefined || !session || !refresh) return response;
 
-    const next = await refreshedToken(session, response, refresh(token, init.signal));
+    await awaitRotation(response, refresh(token), init.signal);
+    const next = session.getToken();
     if (next === undefined || token === next) return response;
     // Keep an unreplayed 401 readable through HttpError.response.
     await response.body?.cancel();
-    init.signal?.throwIfAborted();
-    return request(url, requestOptions(defaults, init, next));
+    return dispatch(url, init, next);
   }
 
   return async (path, init): Promise<HttpResponse> => {
@@ -116,11 +142,11 @@ function createTransport(options: ClientOptions): Transport {
     // Callers can reuse their options as soon as the first request starts. Keep both attempts on the same method and headers.
     const snapshot = snapshotRequest(init, session);
     const method = snapshot.method?.toUpperCase() ?? 'GET';
-    const response = await send(url, snapshot, method);
-    snapshot.signal?.throwIfAborted();
-    const result = await read(response, method, decode);
-    snapshot.signal?.throwIfAborted();
-    return result;
+    return waitForRequest(snapshot.signal, async () => {
+      const response = await send(url, snapshot, method);
+      snapshot.signal?.throwIfAborted();
+      return read(response, method, decode);
+    });
   };
 }
 

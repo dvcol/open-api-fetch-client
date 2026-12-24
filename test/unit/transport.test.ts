@@ -2,7 +2,7 @@ import type { Mock } from 'vitest';
 
 import type { Session, Transport } from '../../src/index.ts';
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { createTransport, HttpError } from '../../src/index.ts';
 
@@ -28,6 +28,10 @@ function expiredSession(getSignal?: () => AbortSignal): ClientFixture {
     await ready.promise;
     token = 'fresh';
     fetcher.mockResolvedValue(Response.json({ title: 'Entry' }));
+  });
+  onTestFinished(async () => {
+    ready.resolve(true);
+    await Promise.allSettled(refresh.mock.results.flatMap((result) => (result.type === 'return' ? [result.value] : [])));
   });
   const session: Session = { getToken: () => token, refresh };
   if (getSignal) session.getSignal = getSignal;
@@ -73,7 +77,6 @@ describe('refresh isolation', () => {
     account = new AbortController();
     client.refresh.mockRejectedValueOnce(new Error('new session'));
     await expect(client.send('/second', {})).rejects.toThrow('new session');
-    client.ready.resolve(true);
     expect(client.refresh).toHaveBeenCalledTimes(2);
   });
 

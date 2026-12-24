@@ -2,6 +2,7 @@ import type { Mock } from 'vitest';
 
 import type { Session, Transport } from '../../src/index.ts';
 
+import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { createTransport, HttpError } from '../../src/index.ts';
@@ -115,6 +116,17 @@ async function errorResponse(request: Promise<unknown>): Promise<Response> {
 }
 
 describe('response bodies', () => {
+  it('releases the discarded 401 before a stalled shared refresh completes', async () => {
+    expect.assertions(2);
+    const account = new AbortController();
+    const client = expiredSession(() => account.signal);
+    const cancel = vi.fn<() => void>();
+    client.fetcher.mockResolvedValueOnce(new Response(new ReadableStream({ cancel }), { status: 401 }));
+    await endSession(client, account);
+    await setImmediate();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it.each(['unchanged', 'cleared'])('preserves the original 401 body when the token is %s', async (outcome) => {
     expect.assertions(2);
     let token: string | undefined = EXPIRED;

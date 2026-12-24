@@ -67,7 +67,7 @@ function requestOptions(defaults: RequestInit, init: RequestInit, token?: string
 }
 
 /** A caller can stop waiting even when a custom fetcher or decoder ignores cancellation. */
-async function waitForRequest(signal: AbortSignal | null | undefined, run: () => Promise<HttpResponse>): Promise<HttpResponse> {
+async function withCancellation<Result>(signal: AbortSignal | null | undefined, run: () => Promise<Result>): Promise<Result> {
   if (!signal) return run();
   signal.throwIfAborted();
   const cancelled = Promise.withResolvers<never>();
@@ -82,10 +82,10 @@ async function waitForRequest(signal: AbortSignal | null | undefined, run: () =>
   }
 }
 
-/** On rotation failure the caller receives the refresh error, so release the discarded HTTP body. */
-async function awaitRotation(response: Response, rotation: Promise<void>, signal?: AbortSignal | null): Promise<void> {
+/** Discard this caller's 401 immediately on abort, even if another subscriber still needs the rotation. */
+async function waitForRotation(response: Response, rotate: () => Promise<void>, signal?: AbortSignal | null): Promise<void> {
   try {
-    await rotation;
+    await withCancellation(signal, rotate);
     signal?.throwIfAborted();
   } catch (error) {
     await response.body?.cancel();
@@ -129,7 +129,7 @@ function createTransport(options: ClientOptions): Transport {
     const safeRead = method === 'GET' || method === 'HEAD';
     if (!safeRead || response.status !== UNAUTHORIZED || token === undefined || !session || !refresh) return response;
 
-    await awaitRotation(response, refresh(token), init.signal);
+    await waitForRotation(response, async () => refresh(token), init.signal);
     const next = session.getToken();
     if (next === undefined || token === next) return response;
     // Keep an unreplayed 401 readable through HttpError.response.
@@ -142,7 +142,7 @@ function createTransport(options: ClientOptions): Transport {
     // Callers can reuse their options as soon as the first request starts. Keep both attempts on the same method and headers.
     const snapshot = snapshotRequest(init, session);
     const method = snapshot.method?.toUpperCase() ?? 'GET';
-    return waitForRequest(snapshot.signal, async () => {
+    return withCancellation(snapshot.signal, async () => {
       const response = await send(url, snapshot, method);
       snapshot.signal?.throwIfAborted();
       return read(response, method, decode);

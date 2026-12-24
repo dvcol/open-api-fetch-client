@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { createTransport } from '../../src/index.ts';
+import { createTransport, HttpError } from '../../src/index.ts';
 
 const BASE = 'https://library.invalid';
 
@@ -100,4 +100,60 @@ it.each([200, 401])('releases a %i response when cancellation lands during hando
   await expect(result).rejects.toMatchObject({ name: 'AbortError' });
   await setImmediate();
   expect(response.bodyUsed).toBe(true);
+});
+
+/** Vary the cancellation point without depending on wall-clock timing. */
+function abortAfter(caller: AbortController, turns: number): void {
+  if (turns === 0) caller.abort();
+  else {
+    queueMicrotask(() => {
+      abortAfter(caller, turns - 1);
+    });
+  }
+}
+
+/** Either the caller owns the error response or the transport must release it. */
+async function checkOwnership(result: Promise<unknown>, response: Response, caller: AbortController): Promise<boolean> {
+  try {
+    await result;
+  } catch (error) {
+    await setImmediate();
+    if (error === caller.signal.reason) return response.bodyUsed;
+    if (error instanceof HttpError) return (await error.response.text()) === 'denied';
+    throw error;
+  }
+  throw new Error('Expected HTTP failure or cancellation');
+}
+
+it('only transfers a forbidden response when the caller receives its HTTP error', async () => {
+  expect.assertions(1);
+  const schedules = Array.from({ length: 16 }, async (_value, turn): Promise<boolean> => {
+    const caller = new AbortController();
+    const response = new Response('denied', { status: 403 });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response);
+    const send = createTransport({ baseUrl: BASE, fetch: fetcher });
+    const result = send('/entries', { signal: caller.signal });
+    abortAfter(caller, turn);
+    return checkOwnership(result, response, caller);
+  });
+  const outcomes = await Promise.all(schedules);
+  expect(outcomes).not.toContain(false);
+});
+
+it.each(['reject', 'stall'])('preserves a decoder failure when stream cancellation can %s', async (mode) => {
+  expect.assertions(2);
+  const cleanup = Promise.withResolvers<boolean>();
+  onTestFinished(() => {
+    cleanup.resolve(true);
+  });
+  const cancel = vi.fn(async (): Promise<void> => {
+    if (mode === 'reject') throw new Error('cleanup');
+    await cleanup.promise;
+  });
+  const response = new Response(new ReadableStream({ cancel }));
+  const failure = new Error('decode');
+  const decode = vi.fn<() => Promise<never>>().mockRejectedValue(failure);
+  const send = createTransport({ baseUrl: BASE, fetch: vi.fn<typeof fetch>().mockResolvedValue(response), decode });
+  await expect(Promise.race([send('/entries', {}), setImmediate()])).rejects.toBe(failure);
+  expect(cancel).toHaveBeenCalledOnce();
 });

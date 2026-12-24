@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.1.0](https://github.com/dvcol/open-api-fetch-client/compare/v1.0.0...v1.1.0) (2026-12-24)
+
+### Features
+
+* **client:** derive resource names and cancel requests on sign-out ([#6](https://github.com/dvcol/open-api-fetch-client/issues/6)) ([5d90912](https://github.com/dvcol/open-api-fetch-client/commit/5d909125d55ba5441dd4cf1484494aed2492dadc))
+
 ## 1.0.0 (2026-12-22)
 
 ### Features

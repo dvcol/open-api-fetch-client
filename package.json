@@ -1,6 +1,6 @@
 {
   "name": "@dvcol/open-api-fetch-client",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Generate typed OpenAPI resources with an instance-scoped Fetch transport",
   "homepage": "https://github.com/dvcol/open-api-fetch-client",
   "bugs": "https://github.com/dvcol/open-api-fetch-client/issues",

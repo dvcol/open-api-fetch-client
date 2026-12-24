@@ -5,6 +5,7 @@ interface Operation {
   method: string;
 }
 
+type Naming = 'operationId' | 'resource';
 type Aliases = Readonly<Record<string, Operation>>;
 
 const IDENTIFIER = /^[a-zA-Z_$][a-zA-Z_$0-9]*$/u;
@@ -16,12 +17,30 @@ function identifier(name: string): string {
   return name;
 }
 
+const HTTP_VERB = /^(?:get|put|post|delete|patch|head|options|trace)(?=[A-Z])/u;
+const WORD_START = /^[A-Z]/u;
+
+/** Strip a repeated HTTP verb and tag only at word boundaries. Preserve unrelated operation IDs. */
+function shortName(id: string, resource: string): string {
+  const operation = camel(id);
+  const local = camel(operation.replace(HTTP_VERB, ''));
+  const suffix = local.slice(resource.length);
+  if (local.startsWith(resource) && WORD_START.test(suffix)) return camel(suffix);
+  return operation;
+}
+
+interface NamingOptions {
+  aliases?: Aliases;
+  naming?: Naming;
+}
+
 /** Stable names come from a tag and operationId. A URL never supplies an implicit method name. */
-function operationName(id: string | undefined, tags: readonly string[] | undefined, aliases: Aliases): Operation {
+function operationName(id: string | undefined, tags: readonly string[] | undefined, { aliases = {}, naming }: NamingOptions): Operation {
   if (id === undefined || id.trim() === '') throw new Error('Every operation needs an operationId');
   const alias = Object.hasOwn(aliases, id) ? aliases[id] : undefined;
   const resource = alias?.resource ?? camel(tags?.[0] ?? '');
-  const method = alias?.method ?? camel(id);
+  const derived = naming === 'resource' ? shortName(id, resource) : camel(id);
+  const method = alias?.method ?? derived;
   return { resource: identifier(resource), method: identifier(method) };
 }
 
@@ -35,4 +54,4 @@ function register(names: Map<string, Operation>, operation: Operation): string {
 }
 
 export { operationName, register };
-export type { Aliases, Operation };
+export type { NamingOptions, Operation };

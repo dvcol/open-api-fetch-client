@@ -6,7 +6,7 @@ The generator calls the pinned Orval Fetch adapter in a temporary directory. It 
 
 ## Runtime
 
-The public runtime exports the transport, the HTTP error and Fetch-based types. It never imports generation code. One client binds one origin, header set and account. A pending refresh belongs to that instance and rejected credential. Each subscriber races its own cancellation signal against the shared rotation. Only an authenticated read with a new credential can be retried, at most once.
+The public runtime exports the transport, the HTTP error and Fetch-based types. It never imports generation code. One client binds one origin, header set and account. The optional session signal spans one sign-in. Each request captures it before reading credentials and uses it alongside its own signal through response decoding. A pending refresh belongs to that instance, sign-in and rejected credential. Each subscriber races its own cancellation signal against the shared rotation. Only an authenticated read with a new credential can be retried, at most once.
 
 The generator trusts response shapes from the selected contract at a single type boundary. The runtime returns JSON by default, preserves response headers and handles empty responses. Represent non-JSON formats, validation, exact identifiers, rate policies and durable sessions in the consumer. Use origin-root paths. Cross-origin operation URLs fail before headers are attached. Redirects fail inside Fetch so a second request cannot inherit a write body or headers. Generated methods resolve only successful response types. `HttpError.response` preserves the body on an unreplayed HTTP error.
 

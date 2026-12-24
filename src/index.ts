@@ -2,6 +2,7 @@ import type { Session } from './session.ts';
 
 import { createRefresh } from './session.ts';
 
+const SAFE_READS = new Set(['GET', 'HEAD']);
 const UNAUTHORIZED = 401;
 const EMPTY = 204;
 const RESET = 205;
@@ -66,45 +67,93 @@ function requestOptions(defaults: RequestInit, init: RequestInit, token?: string
   return { ...defaults, ...init, headers, redirect: 'error' };
 }
 
-/** On rotation failure the caller receives the refresh error, so release the discarded HTTP body. */
-async function refreshedToken(session: Session, response: Response, rotation: Promise<void>): Promise<string | undefined> {
+/** A caller can stop waiting even when a custom fetcher or decoder ignores cancellation. */
+async function withCancellation(signal: RequestInit['signal'], run: () => Promise<HttpResponse>): Promise<HttpResponse> {
+  if (!signal) return run();
+  signal.throwIfAborted();
+  const cancelled = Promise.withResolvers<never>();
+  const onAbort = (): void => {
+    cancelled.reject(signal.reason);
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
   try {
-    await rotation;
-    return session.getToken();
-  } catch (error) {
-    await response.body?.cancel();
-    throw error;
+    return await Promise.race([cancelled.promise, run()]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
   }
+}
+
+/** An abandoned stream may reject or stall during cleanup. Neither can delay or replace the original request failure. */
+function discard(response?: Response): void {
+  // A decoder may have read only the prefix. An unlocked stream can still have bytes left.
+  if (!response?.body || response.body.locked) return;
+  // oxlint-disable-next-line no-void -- A custom stream can stall forever. Observe its rejection without blocking this caller's abort or retry.
+  void Promise.allSettled([response.body.cancel()]);
+}
+
+type Dispatch = (token?: string) => Promise<Response>;
+
+/** Capture the current session once, before reading credentials. The same signal covers a retry. */
+function snapshotRequest(init: RequestInit, session?: Session): RequestInit {
+  const snapshot = { ...init, headers: new Headers(init.headers) };
+  const lifetime = session?.getSignal?.();
+  if (lifetime) snapshot.signal = init.signal ? AbortSignal.any([lifetime, init.signal]) : lifetime;
+  return snapshot;
+}
+
+/** Share credential rotation across this account's requests. Only safe reads may be replayed. */
+function createSender(session?: Session): (dispatch: Dispatch, method: string, signal: RequestInit['signal']) => Promise<Response> {
+  const refresh = session?.refresh ? createRefresh(session) : undefined;
+  return async (dispatch, method, signal): Promise<Response> => {
+    const token = session?.getToken();
+    const response = await dispatch(token);
+    signal?.throwIfAborted();
+    if (response.status !== UNAUTHORIZED || token === undefined || !session || !refresh || !SAFE_READS.has(method)) return response;
+
+    await refresh(token);
+    signal?.throwIfAborted();
+    const next = session.getToken();
+    if (next === undefined || token === next) return response;
+    discard(response);
+    return dispatch(next);
+  };
 }
 
 /** One transport per account. No response persistence, deduplication or automatic write retries. */
 function createTransport(options: ClientOptions): Transport {
   const { session, credentials, decode } = options;
   const base = new URL(options.baseUrl);
-  const refresh = session?.refresh ? createRefresh(session) : undefined;
+  const send = createSender(session);
   const request = options.fetch ?? globalThis.fetch;
-  const defaults = { headers: new Headers(options.headers), ...(credentials && { credentials }) };
-
-  /** Only replay safe reads after successful rotation. */
-  async function send(url: URL, init: RequestInit, method: string): Promise<Response> {
-    const token = session?.getToken();
-    const response = await request(url, requestOptions(defaults, init, token));
-    const safeRead = method === 'GET' || method === 'HEAD';
-    if (!safeRead || response.status !== UNAUTHORIZED || token === undefined || !session || !refresh) return response;
-
-    const next = await refreshedToken(session, response, refresh(token, init.signal));
-    if (next === undefined || token === next) return response;
-    // Keep an unreplayed 401 readable through HttpError.response.
-    await response.body?.cancel();
-    return request(url, requestOptions(defaults, init, next));
-  }
+  const defaults: RequestInit = { headers: new Headers(options.headers) };
+  if (credentials) defaults.credentials = credentials;
 
   return async (path, init): Promise<HttpResponse> => {
     const url = resolveUrl(base, path);
-    // Callers can reuse their options as soon as the first request starts. Keep both attempts on the same method and headers.
-    const snapshot = { ...init, headers: new Headers(init.headers) };
+    const snapshot = snapshotRequest(init, session);
+    const { signal } = snapshot;
     const method = snapshot.method?.toUpperCase() ?? 'GET';
-    return read(await send(url, snapshot, method), method, decode);
+    let active: Response | undefined;
+
+    /** Keep the latest response until the caller receives the outcome, including a retry or a late fetch. */
+    async function dispatch(token?: string): Promise<Response> {
+      signal?.throwIfAborted();
+      active = await request(url, requestOptions(defaults, snapshot, token));
+      if (signal?.aborted === true) discard(active);
+      return active;
+    }
+
+    try {
+      return await withCancellation(signal, async () => {
+        const response = await send(dispatch, method, signal);
+        signal?.throwIfAborted();
+        return read(response, method, decode);
+      });
+    } catch (error) {
+      // Only a delivered HttpError transfers ownership of its unread body to the caller.
+      if (!(error instanceof HttpError && error.response === active)) discard(active);
+      throw error;
+    }
   };
 }
 

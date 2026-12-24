@@ -85,3 +85,19 @@ it('releases the body of a late response after cancellation', async () => {
   await setImmediate();
   expect(cancel).toHaveBeenCalledOnce();
 });
+it.each([200, 401])('releases a %i response when cancellation lands during handoff', async (status) => {
+  expect.assertions(2);
+  const caller = new AbortController();
+  const pending = Promise.withResolvers<Response>();
+  const result = createTransport({ baseUrl: BASE, fetch: vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise) })('/entries', {
+    signal: caller.signal,
+  });
+  const response = new Response('unread', { status });
+  pending.resolve(response);
+  queueMicrotask(() => {
+    caller.abort();
+  });
+  await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+  await setImmediate();
+  expect(response.bodyUsed).toBe(true);
+});

@@ -82,13 +82,13 @@ async function withCancellation<Result>(signal: AbortSignal | null | undefined, 
   }
 }
 
-/** Discard this caller's 401 immediately on abort, even if another subscriber still needs the rotation. */
-async function waitForRotation(response: Response, rotate: () => Promise<void>, signal?: AbortSignal | null): Promise<void> {
+/** An abandoned body belongs to the transport until a decoder locks it or an HTTP error returns it to the caller. */
+async function withResponse<Result>(response: Response, signal: RequestInit['signal'], run: () => Promise<Result>): Promise<Result> {
   try {
-    await withCancellation(signal, rotate);
-    signal?.throwIfAborted();
+    return await withCancellation(signal, run);
   } catch (error) {
-    await response.body?.cancel();
+    if (error instanceof HttpError && error.response === response) throw error;
+    if (response.body && !response.body.locked) await response.body.cancel();
     throw error;
   }
 }
@@ -110,26 +110,20 @@ function createTransport(options: ClientOptions): Transport {
   const defaults: RequestInit = { headers: new Headers(options.headers) };
   if (credentials) defaults.credentials = credentials;
 
-  /** Release a late response from a fetch implementation that ignored its abort signal. */
+  /** Check cancellation before dispatch and again when the next stage takes ownership of the response. */
   async function dispatch(url: URL, init: RequestInit, token?: string): Promise<Response> {
     init.signal?.throwIfAborted();
-    const response = await request(url, requestOptions(defaults, init, token));
-    if (init.signal?.aborted === true) {
-      await response.body?.cancel();
-      init.signal.throwIfAborted();
-    }
-    return response;
+    return request(url, requestOptions(defaults, init, token));
   }
 
   /** Only replay safe reads after successful rotation. */
   async function send(url: URL, init: RequestInit, method: string): Promise<Response> {
     const token = session?.getToken();
     const response = await dispatch(url, init, token);
-    init.signal?.throwIfAborted();
     const safeRead = method === 'GET' || method === 'HEAD';
     if (!safeRead || response.status !== UNAUTHORIZED || token === undefined || !session || !refresh) return response;
 
-    await waitForRotation(response, async () => refresh(token), init.signal);
+    await withResponse(response, init.signal, async () => refresh(token));
     const next = session.getToken();
     if (next === undefined || token === next) return response;
     // Keep an unreplayed 401 readable through HttpError.response.
@@ -144,8 +138,7 @@ function createTransport(options: ClientOptions): Transport {
     const method = snapshot.method?.toUpperCase() ?? 'GET';
     return withCancellation(snapshot.signal, async () => {
       const response = await send(url, snapshot, method);
-      snapshot.signal?.throwIfAborted();
-      return read(response, method, decode);
+      return withResponse(response, snapshot.signal, async () => read(response, method, decode));
     });
   };
 }

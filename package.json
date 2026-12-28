@@ -57,7 +57,7 @@
     "@dvcol/lint-config": "1.0.0",
     "@faker-js/faker": "10.3.0",
     "@modelcontextprotocol/server": "2.4.0",
-    "@tanstack/query-core": "5.108.9",
+    "@tanstack/query-core": "5.108.10",
     "@types/node": "26.6.12",
     "@types/picomatch": "4.0.2",
     "commit-and-tag-version": "13.6.1",

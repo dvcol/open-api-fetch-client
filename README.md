@@ -20,6 +20,13 @@ Pass a file path for contracts with relative file references. If the build alrea
 
 Build tools can import `operationName(operationId, tags, options)` and `operationSymbol(operation)` from the same `/generate` entry point to look up resource methods and generated type names.
 
+The default query serializer sends null as the text `null`. Set `nullQuery: 'empty'` for APIs that require an empty value. Omitted values still leave the key out.
+
+For APIs with extra wire conventions, mark only the affected inline schemas before generation.
+
+- On a path parameter occupying a whole segment, `x-omit-if-null: true` omits the segment and its slash when the argument is null. Use `x-preserve-commas: true` to keep CSV separators literal while encoding other reserved characters.
+- On an otherwise empty JSON schema, `x-undefined: true` represents an absent payload. An optional request body keeps its argument position for request options. An unmarked `{}` still means unconstrained JSON.
+
 By default, the first tag selects the resource and the operation ID selects the method. URL changes preserve names. Missing IDs, ambiguous names or unsafe aliases fail generation. Supply a valid identifier for each aliased resource and method. Use only reviewed contracts. Generated code is executable and must go through review.
 
 ```ts

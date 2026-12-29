@@ -1,0 +1,83 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Values",
+    "version": "1.0"
+  },
+  "paths": {
+    "/items/{send}/{options}/exact": {
+      "post": {
+        "tags": ["items"],
+        "operationId": "lookup",
+        "parameters": [
+          {
+            "name": "send",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "options",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "nullable": true,
+              "x-omit-if-null": true,
+              "x-preserve-commas": true
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "nullable": true
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "x-undefined": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "204": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-undefined": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-undefined": true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

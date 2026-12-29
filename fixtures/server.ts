@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { HttpError } from '@dvcol/open-api-fetch-client';
 import { createClient } from './generated/library.ts';
 import { createClient as movedClient } from './generated/moved.ts';
+import { createClient as values } from './generated/values.ts';
+import { createClient as literal } from './generated/literal.ts';
 import { createClient as records } from './generated/records.ts';
 
 const SUCCESS = 200;
@@ -71,3 +73,27 @@ const lookup = await names.records.lookup('a/b', 'c d', { headers: { 'X-Entry': 
 const model: ClientOptions = lookup.data;
 const message: Send = model.send;
 assert.equal(message.title, 'Entry');
+
+const urls: string[] = [];
+const capture = {
+  baseUrl,
+  async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const request = new Request(input, init);
+    urls.push(request.url);
+    assert.equal(await request.text(), '');
+    return new Response(undefined, { status: 204 });
+  },
+};
+const absent = new URLSearchParams().get('missing');
+assert.ok(absent === null);
+const { lookup: find } = values(capture).items;
+await find('x,y', absent, undefined, { text: absent });
+await find('x/y', 'a,b/#?', undefined, { text: 'null' });
+await find('x', 'a');
+await literal(capture).items.lookup('x', absent, undefined, { text: absent });
+assert.deepEqual(urls, [
+  `${baseUrl}/items/x%2Cy/exact?text=`,
+  `${baseUrl}/items/x%2Fy/a,b%2F%23%3F/exact?text=null`,
+  `${baseUrl}/items/x/a/exact`,
+  `${baseUrl}/items/x/exact?text=null`,
+]);

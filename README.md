@@ -16,6 +16,10 @@ await generateClient({
 });
 ```
 
+Pass a file path for contracts with relative file references. If the build already prepares a complete, trusted OpenAPI document, pass the object as `input`. The generator clones it on each call, so you can reuse it. Keep references within the document and apply any service-specific corrections before calling the generator.
+
+Build tools can import `operationName(operationId, tags, options)` and `operationSymbol(operation)` from the same `/generate` entry point to look up resource methods and generated type names.
+
 By default, the first tag selects the resource and the operation ID selects the method. URL changes preserve names. Missing IDs, ambiguous names or unsafe aliases fail generation. Supply a valid identifier for each aliased resource and method. Use only reviewed contracts. Generated code is executable and must go through review.
 
 ```ts

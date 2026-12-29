@@ -204,8 +204,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@tanstack/query-core':
-        specifier: 5.108.9
-        version: 5.108.9
+        specifier: 5.108.10
+        version: 5.108.10
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -1238,8 +1238,8 @@ packages:
     resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
     engines: {node: '>=18'}
 
-  '@tanstack/query-core@5.108.9':
-    resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
+  '@tanstack/query-core@5.108.10':
+    resolution: {integrity: sha512-/zvNRtTcdAwooC1zwUYbKBGS+/hEb2cBDqYK7fNjVIa4MiNlURN6LL4Eagb3ZQexJoIGcgSq8j2rW4SyFMFGEg==}
 
   '@tsrs/darwin-arm64@7.1.0':
     resolution: {integrity: sha512-n+Wyajwi6dKXjlyUS7Qh3LVUbJTgUEi1y6C+/s0hMt+zzq/E5F0gtqC8WhUHbxhJeYFR7XFD3TzZVO/hC6n3Qg==}
@@ -3011,7 +3011,7 @@ snapshots:
 
   '@sindresorhus/merge-streams@4.0.0': {}
 
-  '@tanstack/query-core@5.108.9': {}
+  '@tanstack/query-core@5.108.10': {}
 
   '@tsrs/darwin-arm64@7.1.0':
     optional: true

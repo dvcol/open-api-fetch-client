@@ -12,3 +12,5 @@ await writeFile(`${output}/moved.json`, library.replace('/history/', '/new/histo
 await generateClient({ input: `${contracts}/library.json`, output: `${output}/library.ts`, aliases });
 await generateClient({ input: `${contracts}/records.json`, output: `${output}/records.ts`, aliases });
 await generateClient({ input: `${output}/moved.json`, output: `${output}/moved.ts`, aliases });
+await generateClient({ input: `${contracts}/values.json`, output: `${output}/values.ts`, nullQuery: 'empty' });
+await generateClient({ input: `${contracts}/values.json`, output: `${output}/literal.ts` });

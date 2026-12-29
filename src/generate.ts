@@ -11,7 +11,7 @@ import { generate } from 'orval';
 import { operationName, register } from './names.ts';
 
 interface GenerateOptions extends NamingOptions {
-  input: string;
+  input: string | Readonly<Record<string, unknown>>;
   output: string;
 }
 
@@ -112,7 +112,7 @@ async function generateClient({ input, output, ...naming }: GenerateOptions): Pr
   try {
     await generate(
       {
-        input: { target: path.resolve(input) },
+        input: { target: typeof input === 'string' ? path.resolve(input) : structuredClone(input) },
         output: {
           target,
           mode: 'single',
@@ -140,4 +140,5 @@ async function generateClient({ input, output, ...naming }: GenerateOptions): Pr
 }
 
 export { generateClient };
+export { operationName, operationSymbol } from './names.ts';
 export type { GenerateOptions };

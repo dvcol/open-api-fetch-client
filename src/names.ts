@@ -44,14 +44,19 @@ function operationName(id: string | undefined, tags: readonly string[] | undefin
   return { resource: identifier(resource), method: identifier(method) };
 }
 
+/** Model exports use the same symbol as the bound operation. */
+function operationSymbol({ resource, method }: Operation): string {
+  return identifier(camel(`api-${resource}-${method}`));
+}
+
 /** Report collisions before the underlying generator can append a sequence number. */
 function register(names: Map<string, Operation>, operation: Operation): string {
   const { resource, method } = operation;
-  const name = camel(`api-${resource}-${method}`);
+  const name = operationSymbol(operation);
   if (names.has(name)) throw new Error(`Ambiguous operation: ${resource}.${method}. Supply an explicit alias.`);
   names.set(name, operation);
-  return identifier(name);
+  return name;
 }
 
-export { operationName, register };
+export { operationName, operationSymbol, register };
 export type { NamingOptions, Operation };
